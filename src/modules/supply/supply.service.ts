@@ -40,12 +40,12 @@ export class SupplyService {
       };
     });
     const addedSupplies = await this.model.insertMany(supplies);
-    await Promise.all(
-      addedSupplies.map((supply) => {
-        const karat = this.getKaratValue(supply.karat)
-        this.supplierService.updateBalance(supply.supplier.toString(),
-          (supply?.weight! * karat) / 995, (supply.weight * supply.perGram)!)
-      }))
+    // One at a time: updateBalance reads then writes, so parallel updates to a supplier would overwrite each other.
+    for (const supply of addedSupplies) {
+      const karat = this.getKaratValue(supply.karat)
+      await this.supplierService.updateBalance(supply.supplier.toString(),
+        (supply?.weight! * karat) / 995, (supply.weight * supply.perGram)!)
+    }
 
     return addedSupplies
   }
@@ -96,7 +96,7 @@ export class SupplyService {
     if (!supply) throw new NotFoundException('Supply not found');
     
     const karat = this.getKaratValue(supply.karat)
-    this.supplierService.updateBalance(supply.supplier.toString(),
+    await this.supplierService.updateBalance(supply.supplier.toString(),
           -(supply?.weight! * karat) / 995, -(supply.weight * supply.perGram)!)
     return await this.model.findByIdAndDelete(id);
   }
