@@ -11,6 +11,7 @@ import { OrderService } from 'src/modules/order/order.service';
 import { parseKarat } from 'src/utils';
 import { Karat } from 'src/modules/order/schema/order.schema';
 import { BalanceService } from 'src/modules/balance/balance.service';
+import { NEWEST_FIRST } from 'src/common/utils/sort';
 
 type OrderTotalsInput = {
   weight: number;
@@ -97,7 +98,7 @@ export class InvoiceService {
     const skip = (page - 1) * finalLimit;
 
     const [invoices, total] = await Promise.all([
-      this.model.find(filters).limit(finalLimit).skip(skip).exec(),
+      this.model.find(filters).sort(NEWEST_FIRST).skip(skip).limit(finalLimit).exec(),
       this.model.countDocuments(filters),
     ]);
 

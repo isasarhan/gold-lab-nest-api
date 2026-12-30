@@ -7,6 +7,7 @@ import { CreateUserDto } from './dto/create.dto';
 import { UpdateUserDto } from './dto/update.dto';
 import { GetUsersFilterDto } from './dto/getAll.dto';
 import { IFilter } from 'src/common/types/filter';
+import { NEWEST_CREATED_FIRST } from 'src/common/utils/sort';
 
 @Injectable()
 export class UserService {
@@ -57,7 +58,7 @@ export class UserService {
     }
 
     async findAll(filters: IFilter){
-        return await this.userModel.find(filters)
+        return await this.userModel.find(filters).sort(NEWEST_CREATED_FIRST)
     }
 
     async delete(id: string) {

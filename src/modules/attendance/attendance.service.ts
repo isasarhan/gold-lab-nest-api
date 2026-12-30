@@ -9,6 +9,7 @@ import { dateFormatter, excelDateToJSDate } from 'src/utils/date-utilities';
 import { IFilter } from 'src/common/types/filter';
 import { GetAttendanceFilterDto } from './dto/getAll.dto';
 import { EmployeeService } from '../employee/employee.service';
+import { NEWEST_CREATED_FIRST } from 'src/common/utils/sort';
 
 @Injectable()
 export class EmployeeAttendanceService {
@@ -128,7 +129,7 @@ export class EmployeeAttendanceService {
         const skip = (page - 1) * finalLimit;
 
         const [attendances, total] = await Promise.all([
-            this.model.find(filters).limit(finalLimit).skip(skip).exec(),
+            this.model.find(filters).sort(NEWEST_CREATED_FIRST).skip(skip).limit(finalLimit).exec(),
             this.model.countDocuments(filters),
         ]);
 

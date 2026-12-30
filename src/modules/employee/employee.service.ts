@@ -7,6 +7,7 @@ import { CreateEmployeeDto } from './dto/create.dto';
 import { UpdateEmployeeDto } from './dto/update.dto';
 import { IFilter } from 'src/common/types/filter';
 import { GetEmployeeFilterDto } from './dto/getAll.dto';
+import { NEWEST_CREATED_FIRST } from 'src/common/utils/sort';
 
 @Injectable()
 export class EmployeeService {
@@ -36,7 +37,7 @@ export class EmployeeService {
     const skip = (page - 1) * limit;
 
     const [events, total] = await Promise.all([
-      this.model.find(filters).limit(filters.pageSize || limit).skip(skip).exec(),
+      this.model.find(filters).sort(NEWEST_CREATED_FIRST).skip(skip).limit(filters.pageSize || limit).exec(),
       this.model.countDocuments(),
     ]);
 

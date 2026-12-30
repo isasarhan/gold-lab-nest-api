@@ -9,6 +9,7 @@ import { IFilter } from 'src/common/types/filter';
 import { GetSupplyFilterDto } from './dto/getAll.dto';
 import { SupplierService } from '../supplier/supplier.service';
 import { Karat } from '../order/schema/order.schema';
+import { NEWEST_FIRST } from 'src/common/utils/sort';
 
 @Injectable()
 export class SupplyService {
@@ -67,7 +68,7 @@ export class SupplyService {
     const skip = (page - 1) * finalLimit;
 
     const [supplies, total] = await Promise.all([
-      this.model.find(filters).limit(finalLimit).skip(skip).populate('supplier').exec(),
+      this.model.find(filters).sort(NEWEST_FIRST).skip(skip).limit(finalLimit).populate('supplier').exec(),
       this.model.countDocuments(filters),
     ]);
 

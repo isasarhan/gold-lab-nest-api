@@ -4,6 +4,7 @@ import { Model } from 'mongoose';
 import { InjectModel } from '@nestjs/mongoose';
 import { CreateDailyWorkflowDto } from './dto/create.dto';
 import { UpdateDailyWorkflowDto } from './dto/update.dto';
+import { NEWEST_FIRST } from 'src/common/utils/sort';
 
 @Injectable()
 export class DailyWorkflowService {
@@ -104,7 +105,7 @@ export class DailyWorkflowService {
     }
 
     findAll() {
-        return this.model.find().exec()
+        return this.model.find().sort(NEWEST_FIRST).exec()
     }
     findOne(id: string) {
         return this.model.findById(id).exec();
