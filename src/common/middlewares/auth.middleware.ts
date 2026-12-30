@@ -4,6 +4,7 @@ import { Response } from "express";
 import * as jwt from 'jsonwebtoken'
 import { IToken, RequestWithUser } from "../types/request-with-user";
 import { UserService } from "src/modules/user/user.service";
+import { setContext } from "../logging/request-context";
 
 
 @Injectable()
@@ -20,14 +21,18 @@ export class AuthMiddleware implements NestMiddleware {
         if (!jwtSecret)
             throw new Error('JWT_SECRET is not set in the environment variables');
 
+        let decoded: IToken
         try {
-            const decoded = jwt.verify(token, jwtSecret) as IToken
-            const user = await this.usersService.findById(decoded?.userId)
-            req.user = user        
-            next()
+            decoded = jwt.verify(token, jwtSecret) as IToken
         } catch (e) {
-            throw new UnauthorizedException(e.message)
+            // Bad/expired token. Anything else (e.g. the DB being down) must surface as a 500.
+            throw new UnauthorizedException(e instanceof jwt.JsonWebTokenError ? e.message : 'Invalid token')
         }
+
+        const user = await this.usersService.findById(decoded?.userId)
+        req.user = user
+        if (user) setContext({ userId: user._id.toString(), userRole: user.role })
+        next()
     }
 
 }

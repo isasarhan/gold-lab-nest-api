@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import { EmployeeAttendance } from './schema/employee-attendance.schema';
@@ -12,6 +12,8 @@ import { EmployeeService } from '../employee/employee.service';
 
 @Injectable()
 export class EmployeeAttendanceService {
+    private readonly logger = new Logger(EmployeeAttendanceService.name);
+
     constructor(
         @InjectModel(EmployeeAttendance.name) private readonly model: Model<EmployeeAttendance>,
         private employeeService: EmployeeService,
@@ -33,7 +35,7 @@ export class EmployeeAttendanceService {
                         employee: new Types.ObjectId(attendance.employee),
                     };
                 } else {
-                    console.warn(`Employee not found: ${attendance.employee}`);
+                    this.logger.warn(`Employee not found: ${attendance.employee}`);
                     return null;
                 }
             }),

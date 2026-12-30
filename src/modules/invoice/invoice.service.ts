@@ -1,4 +1,4 @@
-import { forwardRef, Inject, Injectable, InternalServerErrorException, NotFoundException } from '@nestjs/common';
+import { forwardRef, HttpException, Inject, Injectable, InternalServerErrorException, NotFoundException } from '@nestjs/common';
 import { InjectConnection, InjectModel } from '@nestjs/mongoose';
 import { Invoice } from './schema/invoice.schema';
 import { Connection, Model, Types } from 'mongoose';
@@ -40,7 +40,7 @@ export class InvoiceService {
     try {
       let invoice: any
       await session.withTransaction(async () => {
-        await this.balanceService.updateByCustomer(dto.customer.toString(), totalWeight, totalCash)
+        await this.balanceService.updateByCustomer(dto.customer.toString(), totalWeight, totalCash, session)
         const [created] = await this.model.create(
           [{ ...rest, orders: ordersIds, customer: new Types.ObjectId(dto.customer), totalCash, totalWeight }],
           { session },
@@ -50,7 +50,8 @@ export class InvoiceService {
       return invoice
     } catch (error) {
       await Promise.all(ordersIds.map(id => this.orderService.remove(id.toString())))
-      throw new InternalServerErrorException('Failed to create invoice')
+      if (error instanceof HttpException) throw error
+      throw new InternalServerErrorException('Failed to create invoice', { cause: error })
     } finally {
       await session.endSession()
     }
@@ -130,6 +131,7 @@ export class InvoiceService {
           existing.customer.toString(),
           -(existing.totalWeight ?? 0),
           -(existing.totalCash ?? 0),
+          session,
         );
         await Promise.all(
           existing.orders.map((orderId) =>
@@ -145,6 +147,7 @@ export class InvoiceService {
           newCustomerId,
           totalWeight,
           totalCash,
+          session,
         );
 
         invoice = await this.model.findByIdAndUpdate(
@@ -166,7 +169,8 @@ export class InvoiceService {
           this.orderService.remove(orderId.toString()),
         ),
       );
-      throw new InternalServerErrorException('Failed to update invoice');
+      if (error instanceof HttpException) throw error;
+      throw new InternalServerErrorException('Failed to update invoice', { cause: error });
     } finally {
       await session.endSession();
     }
@@ -190,6 +194,7 @@ export class InvoiceService {
           invoice.customer.toString(),
           -totalWeight,
           -totalCash,
+          session,
         );
         await this.model.findByIdAndUpdate(
           invoiceId,
@@ -218,7 +223,7 @@ export class InvoiceService {
             this.orderService.remove(order._id.toString())
           )
         )
-        await this.balanceService.updateByCustomer(invoice.customer.toString(), -invoice.totalWeight, -invoice.totalCash)
+        await this.balanceService.updateByCustomer(invoice.customer.toString(), -invoice.totalWeight, -invoice.totalCash, session)
         await this.model.findByIdAndDelete(id, { session })
       })
     } finally {
