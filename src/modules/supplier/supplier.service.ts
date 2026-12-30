@@ -4,6 +4,7 @@ import { Model } from 'mongoose';
 import { Supplier } from './schema/supplier.schema';
 import { CreateSupplierDto } from './dto/create.dto';
 import { UpdateSupplierDto } from './dto/update.dto';
+import { NEWEST_CREATED_FIRST } from 'src/common/utils/sort';
 
 @Injectable()
 export class SupplierService {
@@ -16,7 +17,7 @@ export class SupplierService {
   }
 
   findAll() {
-    return this.model.find().exec();
+    return this.model.find().sort(NEWEST_CREATED_FIRST).exec();
   }
 
   findOne(id: string) {

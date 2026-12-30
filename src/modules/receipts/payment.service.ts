@@ -1,13 +1,14 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
-import { InjectModel } from '@nestjs/mongoose';
+import { HttpException, Injectable, InternalServerErrorException, NotFoundException } from '@nestjs/common';
+import { InjectConnection, InjectModel } from '@nestjs/mongoose';
 import { Payment } from './schema/customer-payment.schema';
 import { escapeRegex } from 'src/utils/escape-regex';
-import { Model, Types } from 'mongoose';
+import { Connection, Model, Types } from 'mongoose';
 import { CreateCustomerPaymentDto } from './dto/create.dto';
 import { UpdateCustomerPaymentDto } from './dto/update.dto';
 import { GetPaymentsFilterDto } from './dto/getAll.dto';
 import { IFilter } from 'src/common/types/filter';
 import { BalanceService } from 'src/modules/balance/balance.service';
+import { NEWEST_FIRST } from 'src/common/utils/sort';
 
 @Injectable()
 export class CustomerPaymentService {
@@ -15,7 +16,7 @@ export class CustomerPaymentService {
     @InjectModel(Payment.name)
     private model: Model<Payment>,
     private balanceService: BalanceService,
-
+    @InjectConnection() private connection: Connection,
   ) { }
 
   create(dto: CreateCustomerPaymentDto) {
@@ -26,26 +27,46 @@ export class CustomerPaymentService {
     if (karat === 995) return weight
     return ((weight * karat) / 1000)
   }
+  // Inserts the receipts and lowers each customer's balance in one transaction,
+  // so a failed balance update never leaves saved receipts behind.
   async createMany(dto: CreateCustomerPaymentDto[]) {
-    const payments = dto.map((payment) => {
-      return {
-        ...payment,
-        customer: new Types.ObjectId(payment.customer),
-      };
-    });
-    const addedPayments = await this.model.insertMany(payments);
-    await Promise.all(
-      addedPayments.map((payment) => {
-        this.balanceService.updateByCustomer(payment.customer.toString(),
-          -this.parseWeight(payment?.weight, payment.karat), -payment.cash!)
-      }))
+    const payments = dto.map((payment) => ({
+      ...payment,
+      customer: new Types.ObjectId(payment.customer),
+    }));
 
-    return addedPayments
+    // One balance update per customer with the summed gold / cash.
+    const totals = new Map<string, { gold: number; cash: number }>();
+    for (const payment of payments) {
+      const key = payment.customer.toString();
+      const current = totals.get(key) ?? { gold: 0, cash: 0 };
+      current.gold += this.parseWeight(payment.weight, payment.karat);
+      current.cash += payment.cash ?? 0;
+      totals.set(key, current);
+    }
+
+    const session = await this.connection.startSession();
+    try {
+      let addedPayments: any[] = [];
+      await session.withTransaction(async () => {
+        addedPayments = await this.model.insertMany(payments, { session });
+        for (const [customer, { gold, cash }] of totals) {
+          await this.balanceService.updateByCustomer(customer, -gold, -cash, session);
+        }
+      });
+      return addedPayments;
+    } catch (error) {
+      if (error instanceof HttpException) throw error;
+      throw new InternalServerErrorException('Failed to create receipts', { cause: error });
+    } finally {
+      await session.endSession();
+    }
   }
 
   filter(args: GetPaymentsFilterDto): IFilter {
     return {
       ...args.customer && { customer: new Types.ObjectId(args.customer) },
+      ...args.invoiceNb && { invoiceNb: args.invoiceNb },
       ...args.startDate && args.endDate && { date: { $gte: new Date(args.startDate), $lt: new Date(args.endDate) } },
       ...args.searchTerm && {
         $or: [
@@ -70,7 +91,7 @@ export class CustomerPaymentService {
     const skip = (page - 1) * finalLimit;
 
     const [receipts, total] = await Promise.all([
-      this.model.find(filters).limit(finalLimit).skip(skip).exec(),
+      this.model.find(filters).sort(NEWEST_FIRST).skip(skip).limit(finalLimit).exec(),
       this.model.countDocuments(filters),
     ]);
 

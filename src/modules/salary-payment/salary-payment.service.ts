@@ -5,6 +5,7 @@ import { Model, Types } from 'mongoose';
 import { CreateSalaryPaymentDto } from './dto/create.dto';
 import { EmployeeService } from '../employee/employee.service';
 import { GetByEmployeeArgs } from './dto/get-by-employee';
+import { NEWEST_PERIOD_FIRST } from 'src/common/utils/sort';
 
 @Injectable()
 export class SalaryPaymentService {
@@ -53,7 +54,7 @@ export class SalaryPaymentService {
     }
 
     async findAll() {
-        return this.model.find()
+        return this.model.find().sort(NEWEST_PERIOD_FIRST)
     }
 
     async findByEmployeeId(employee: string, args: GetByEmployeeArgs) {
@@ -67,7 +68,7 @@ export class SalaryPaymentService {
             query['date.month'] = args.month;
         }
 
-        return this.model.find(query);
+        return this.model.find(query).sort(NEWEST_PERIOD_FIRST);
     }
     
     async findByMonthAndYear(args: GetByEmployeeArgs) {
@@ -79,7 +80,7 @@ export class SalaryPaymentService {
             query['date.month'] = args.month;
         }
 
-        return this.model.find(query);
+        return this.model.find(query).sort(NEWEST_PERIOD_FIRST);
     }
 
 }

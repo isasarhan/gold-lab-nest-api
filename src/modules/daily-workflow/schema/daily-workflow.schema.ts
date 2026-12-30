@@ -52,7 +52,7 @@ export class ReportBalance {
 }
 export const ReportBalanceSchema = SchemaFactory.createForClass(ReportBalance);
 
-@Schema()
+@Schema({ timestamps: true })
 export class DailyWorkflow {
     @Prop({ type: Date, required: true, default: Date.now })
     date: Date;

@@ -53,7 +53,7 @@ class SalaryPayment {
 
 export const SalaryPaymentSchema = SchemaFactory.createForClass(SalaryPayment);
 
-@Schema()
+@Schema({ timestamps: true })
 export class SalaryReport {
     @Prop({ type: YearMonthDateSchema, unique: true })
     @Type(() => YearMonthDate)

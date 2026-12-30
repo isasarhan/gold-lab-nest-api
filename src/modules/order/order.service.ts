@@ -5,6 +5,7 @@ import { Order } from './schema/order.schema';
 import { CreateOrderDto } from './dto/create.dto';
 import { UpdateOrderDto } from './dto/update.dto';
 import { InvoiceService } from '../invoice/invoice.service';
+import { NEWEST_FIRST } from 'src/common/utils/sort';
 
 @Injectable()
 export class OrderService {
@@ -30,7 +31,7 @@ export class OrderService {
   }
 
   findAll() {
-    return this.model.find().populate('customer').exec();
+    return this.model.find().sort(NEWEST_FIRST).populate('customer').exec();
   }
 
   findOne(id: string) {
@@ -38,7 +39,7 @@ export class OrderService {
   }
 
   async findByCustomerId(id: string) {
-    return await this.model.find().where({ customer: id }).populate("customer");
+    return await this.model.find().where({ customer: id }).sort(NEWEST_FIRST).populate("customer");
   }
 
   aggregateTypeBreakdown(customerId: string | null, start: Date, end: Date) {
