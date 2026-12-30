@@ -118,7 +118,7 @@ export class CustomerPaymentService {
     const receipt = await this.model.findById(id)
     if (!receipt)
       throw new NotFoundException('receipt not found!')
-    this.balanceService.updateByCustomer(receipt.customer.toString(), this.parseWeight(receipt?.weight! , receipt.karat!), receipt.cash!)
+    await this.balanceService.updateByCustomer(receipt.customer.toString(), this.parseWeight(receipt?.weight! , receipt.karat!), receipt.cash!)
     return await this.model.findByIdAndDelete(id);
   }
 
