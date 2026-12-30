@@ -38,7 +38,7 @@ export class EmployeeService {
 
     const [events, total] = await Promise.all([
       this.model.find(filters).sort(NEWEST_CREATED_FIRST).skip(skip).limit(filters.pageSize || limit).exec(),
-      this.model.countDocuments(),
+      this.model.countDocuments(filters),
     ]);
 
     return {
