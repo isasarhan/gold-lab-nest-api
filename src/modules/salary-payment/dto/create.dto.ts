@@ -1,36 +1,24 @@
-import { IsDate, IsEnum, IsMongoId, IsNotEmpty, IsNumber, IsOptional, IsString } from "class-validator";
-import { PaymentTypeEnum } from "../schema/salary-payment.schema";
-import { Transform } from "class-transformer";
-import { MonthEnum } from "src/utils/date-utilities";
-
+import { IsEnum, IsMongoId, IsNotEmpty, IsNumber, IsOptional, IsString } from 'class-validator';
+import { IsCalendarDay } from 'src/common/decorators/is-calendar-day.decorator';
+import { PaymentTypeEnum } from '../schema/salary-payment.schema';
 
 export class CreateSalaryPaymentDto {
-    @IsMongoId()
-    @IsNotEmpty()
-    employee: string
+  @IsMongoId()
+  @IsNotEmpty()
+  employee: string;
 
-    @IsNotEmpty()
-    @IsEnum(MonthEnum)
-    month: MonthEnum;
+  @IsCalendarDay()
+  date: string;
 
-    @IsString()
-    @IsNotEmpty()
-    year: string;
+  @IsNumber()
+  @IsNotEmpty()
+  amount: number;
 
-    @IsNumber()
-    @IsNotEmpty()
-    amount: number;
-    
-    @IsNotEmpty()
-    @IsEnum(PaymentTypeEnum)
-    type: PaymentTypeEnum;
+  @IsNotEmpty()
+  @IsEnum(PaymentTypeEnum)
+  type: PaymentTypeEnum;
 
-    @IsOptional()
-    @IsString()
-    description: string
-
-    @IsDate()
-    @Transform(({ value }) => new Date(value))
-    @IsNotEmpty()
-    date: Date
+  @IsOptional()
+  @IsString()
+  description?: string;
 }

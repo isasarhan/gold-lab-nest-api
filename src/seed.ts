@@ -18,7 +18,6 @@ enum ItemType { Gormet = 'gormet', LAZER = 'lazer', Boul = 'boul', Lock = 'lock'
 enum Currency { Usd = 'USD', Lbp = 'LBP', Eur = 'EUR', Other = 'OTHER' }
 enum Sector { Inventory = 'inventory', Melting = 'melting', Table = 'table', Pull = 'pull', Saw = 'saw', Delivery = 'delivery', Setting = 'setting' }
 enum PaymentTypeEnum { Bonus = 'bonus', Advance = 'advance', Overtime = 'overtime', Commission = 'commission', Monthly = 'monthly' }
-enum MonthEnum { January = 'January', February = 'February', March = 'March', April = 'April', May = 'May', June = 'June', July = 'July', August = 'August', September = 'September', October = 'October', November = 'November', December = 'December' }
 
 // ── Schemas ───────────────────────────────────────────────────────────────────
 
@@ -73,11 +72,10 @@ const BalanceSchema = new mongoose.Schema({ customer: { type: Types.ObjectId, re
 
 const EmployeeAttendanceSchema = new mongoose.Schema({ employee: { type: Types.ObjectId, ref: 'Employee' }, arrival: Date, departure: Date }, { timestamps: true });
 
-const SalaryReportSchema = new mongoose.Schema({
-  date: { month: { type: String, enum: Object.values(MonthEnum) }, year: String },
+const SalaryPaymentSchema = new mongoose.Schema({
   employee: { _id: { type: Types.ObjectId, ref: 'Employee' }, name: String, salary: Number },
-  payments: [{ date: Date, amount: Number, type: { type: String, enum: Object.values(PaymentTypeEnum), default: PaymentTypeEnum.Monthly }, description: String }],
-});
+  date: Date, amount: Number, type: { type: String, enum: Object.values(PaymentTypeEnum), default: PaymentTypeEnum.Monthly }, description: String,
+}, { timestamps: true });
 
 const DailyWorkflowSchema = new mongoose.Schema({
   date: { type: Date, default: Date.now },
@@ -99,7 +97,7 @@ const Supply = mongoose.model('Supply', SupplySchema);
 const SupplyPayment = mongoose.model('SupplyPayment', SupplyPaymentSchema);
 const Balance = mongoose.model('Balance', BalanceSchema);
 const EmployeeAttendance = mongoose.model('EmployeeAttendance', EmployeeAttendanceSchema);
-const SalaryReport = mongoose.model('SalaryReport', SalaryReportSchema);
+const SalaryPayment = mongoose.model('SalaryPayment', SalaryPaymentSchema);
 const DailyWorkflow = mongoose.model('DailyWorkflow', DailyWorkflowSchema);
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -127,7 +125,7 @@ async function seed() {
     Supplier.deleteMany({}), Inventory.deleteMany({}), Order.deleteMany({}),
     Invoice.deleteMany({}), Payment.deleteMany({}), Supply.deleteMany({}),
     SupplyPayment.deleteMany({}), Balance.deleteMany({}),
-    EmployeeAttendance.deleteMany({}), SalaryReport.deleteMany({}),
+    EmployeeAttendance.deleteMany({}), SalaryPayment.deleteMany({}),
     DailyWorkflow.deleteMany({}),
   ]);
   console.log('Done.\n');
@@ -271,32 +269,18 @@ async function seed() {
   }
   await EmployeeAttendance.insertMany(attendanceRecords);
 
-  // ── Salary Reports ────────────────────────────────────────────────────────
-  console.log('Seeding salary reports...');
-  const salaryData = [
-    { emp: eRami, salary: 1200 },
-    { emp: eLara, salary: 900 },
-    { emp: eKarim, salary: 1100 },
-    { emp: eMaya, salary: 1000 },
-  ];
-  const months = [
-    { month: MonthEnum.January, year: '2026' },
-    { month: MonthEnum.February, year: '2026' },
-    { month: MonthEnum.March, year: '2026' },
-  ];
-  const salaryReports: any[] = [];
-  for (const { emp, salary } of salaryData) {
-    for (const date of months) {
-      const payments: any[] = [
-        { date: new Date(`${date.year}-${Object.values(MonthEnum).indexOf(date.month) + 1}-25`), amount: salary, type: PaymentTypeEnum.Monthly, description: `${date.month} salary` },
-      ];
-      if (date.month === MonthEnum.March) {
-        payments.push({ date: new Date('2026-03-10'), amount: 150, type: PaymentTypeEnum.Bonus, description: 'Q1 performance bonus' });
-      }
-      salaryReports.push({ date, employee: { _id: emp._id, name: (emp as any).name, salary }, payments });
+  // ── Salary Payments ───────────────────────────────────────────────────────
+  console.log('Seeding salary payments...');
+  const salaryPayments: any[] = [];
+  for (const emp of employees as any[]) {
+    const employee = { _id: emp._id, name: emp.name, salary: emp.salary };
+    // Days are stored as midnight UTC.
+    for (const [day, month] of [['2026-01-25', 'January'], ['2026-02-25', 'February'], ['2026-03-25', 'March']]) {
+      salaryPayments.push({ employee, date: new Date(day), amount: emp.salary, type: PaymentTypeEnum.Monthly, description: `${month} salary` });
     }
+    salaryPayments.push({ employee, date: new Date('2026-03-10'), amount: 150, type: PaymentTypeEnum.Bonus, description: 'Q1 performance bonus' });
   }
-  await SalaryReport.insertMany(salaryReports);
+  await SalaryPayment.insertMany(salaryPayments);
 
   // ── Daily Workflows ───────────────────────────────────────────────────────
   console.log('Seeding daily workflows...');

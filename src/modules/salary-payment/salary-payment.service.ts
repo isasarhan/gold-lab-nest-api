@@ -1,86 +1,59 @@
-import { Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { SalaryReport } from './schema/salary-payment.schema';
 import { Model, Types } from 'mongoose';
-import { CreateSalaryPaymentDto } from './dto/create.dto';
+import { IFilter } from 'src/common/types/filter';
+import { NEWEST_FIRST } from 'src/common/utils/sort';
 import { EmployeeService } from '../employee/employee.service';
-import { GetByEmployeeArgs } from './dto/get-by-employee';
-import { NEWEST_PERIOD_FIRST } from 'src/common/utils/sort';
+import { CreateSalaryPaymentDto } from './dto/create.dto';
+import { GetSalaryPaymentsFilterDto } from './dto/getAll.dto';
+import { UpdateSalaryPaymentDto } from './dto/update.dto';
+import { SalaryPayment } from './schema/salary-payment.schema';
 
 @Injectable()
 export class SalaryPaymentService {
-    constructor(
-        @InjectModel(SalaryReport.name) private readonly model: Model<SalaryReport>,
-        @Inject() private employeeService: EmployeeService,
+  constructor(
+    @InjectModel(SalaryPayment.name) private readonly model: Model<SalaryPayment>,
+    private readonly employeeService: EmployeeService,
+  ) {}
 
-    ) { }
+  async create({ employee: employeeId, date, ...rest }: CreateSalaryPaymentDto) {
+    const { _id, name, salary } = await this.employeeService.findOne(employeeId);
+    return this.model.create({ ...rest, date: new Date(date), employee: { _id, name, salary } });
+  }
 
-    async create(dto: CreateSalaryPaymentDto) {
-        const employee = await this.employeeService.findOne(dto.employee);
+  filter({ startDate, endDate, employee }: GetSalaryPaymentsFilterDto): IFilter {
+    return {
+      // Payments are stored at midnight UTC, so $lte includes the end day.
+      date: { $gte: new Date(startDate), $lte: new Date(endDate) },
+      ...(employee && { 'employee._id': new Types.ObjectId(employee) }),
+    };
+  }
 
-        if (!employee) throw new NotFoundException('employee not found!');
+  async findAll(filters: IFilter, page: number = 1, limit: number = 20) {
+    const [data, total] = await Promise.all([
+      this.model
+        .find(filters)
+        // Many payments share a day: _id keeps their order the same on every page.
+        .sort({ ...NEWEST_FIRST, _id: -1 })
+        .skip((page - 1) * limit)
+        .limit(limit)
+        .exec(),
+      this.model.countDocuments(filters),
+    ]);
 
-        const report = await this.model.findOne({
-            'date.month': dto.month,
-            'date.year': dto.year,
-            'employee._id': employee._id
-        });
+    return { data, total, page, pages: Math.ceil(total / limit) };
+  }
 
-        const payment = {
-            date: dto.date,
-            amount: dto.amount,
-            type: dto.type,
-            description: dto.description
-        };
+  async update(id: string, { date, ...rest }: UpdateSalaryPaymentDto) {
+    const payment = await this.model
+      .findByIdAndUpdate(id, { ...rest, date: new Date(date) }, { new: true, runValidators: true })
+      .exec();
+    if (!payment) throw new NotFoundException('Salary payment not found');
+    return payment;
+  }
 
-        if (!report) {
-            return this.model.create({
-                date: {
-                    month: dto.month,
-                    year: dto.year
-                },
-                employee: {
-                    _id: new Types.ObjectId(employee._id),
-                    name: employee.name,
-                    salary: employee.salary
-                },
-                payments: [payment]
-            });
-        }
-
-        report.payments.push(payment);
-        await report.save();
-        return report;
-    }
-
-    async findAll() {
-        return this.model.find().sort(NEWEST_PERIOD_FIRST)
-    }
-
-    async findByEmployeeId(employee: string, args: GetByEmployeeArgs) {
-        const query: any = {
-            'employee._id': new Types.ObjectId(employee)
-        };
-
-        query['date.year'] = args.year;
-
-        if (args.month) {
-            query['date.month'] = args.month;
-        }
-
-        return this.model.find(query).sort(NEWEST_PERIOD_FIRST);
-    }
-    
-    async findByMonthAndYear(args: GetByEmployeeArgs) {
-        const query: any = {
-            'date.year': args.year
-        };
-
-        if (args.month) {
-            query['date.month'] = args.month;
-        }
-
-        return this.model.find(query).sort(NEWEST_PERIOD_FIRST);
-    }
-
+  async remove(id: string): Promise<void> {
+    const payment = await this.model.findByIdAndDelete(id).exec();
+    if (!payment) throw new NotFoundException('Salary payment not found');
+  }
 }
