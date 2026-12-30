@@ -43,7 +43,7 @@ export class CustomerService {
 
     const [events, total] = await Promise.all([
       this.model.find(filters).sort({ name: 1 }).limit(filters.pageSize || limit).skip(skip).exec(),
-      this.model.countDocuments(),
+      this.model.countDocuments(filters),
     ]);
 
     return {
