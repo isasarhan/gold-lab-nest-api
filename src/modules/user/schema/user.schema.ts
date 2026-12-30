@@ -43,6 +43,15 @@ export class User {
 
 export const UserSchema = SchemaFactory.createForClass(User);
 
+// Never serialize the password hash (API responses, logs, the FE session).
+const hidePrivateFields = (_doc: unknown, ret: Record<string, any>) => {
+  delete ret.password;
+  delete ret.__v;
+  return ret;
+};
+UserSchema.set('toJSON', { transform: hidePrivateFields });
+UserSchema.set('toObject', { transform: hidePrivateFields });
+
 UserSchema.methods.matchPassword = async function (enteredPassword: string): Promise<boolean> {
   return await bcrypt.compare(enteredPassword, this.password);
 };

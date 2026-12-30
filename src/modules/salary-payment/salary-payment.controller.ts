@@ -24,8 +24,6 @@ export class SalaryPaymentController {
     @Get()
     @Roles(Role.Admin, Role.Manager, Role.Moderator)
     findByMonthAndYear(@Query() args:GetByEmployeeArgs){
-        console.log('args', args);
-
         return this.service.findByMonthAndYear(args)
     }
 }

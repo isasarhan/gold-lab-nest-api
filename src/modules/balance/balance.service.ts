@@ -1,6 +1,6 @@
-import { forwardRef, Inject, Injectable, InternalServerErrorException, NotFoundException } from '@nestjs/common';
+import { forwardRef, HttpException, Inject, Injectable, InternalServerErrorException, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model, ObjectId, Types } from 'mongoose';
+import { ClientSession, Model, ObjectId, Types } from 'mongoose';
 import { escapeRegex } from 'src/utils/escape-regex';
 import { Balance, BalanceDocument } from './schema/balance.schema';
 import { CreateBalanceDto } from './dto/create.dto';
@@ -164,7 +164,7 @@ export class BalanceService {
     return balance;
   }
 
-  async updateByCustomer(customerId: string, gold?: number, cash?: number) {
+  async updateByCustomer(customerId: string, gold?: number, cash?: number, session?: ClientSession) {
 
     try {
       const customer = await this.customerService.findOne(customerId);
@@ -185,13 +185,13 @@ export class BalanceService {
             cash,
           },
         },
-        { new: true },
+        { new: true, session },
       );
 
       return updatedBalance;
     } catch (error) {
-      console.error(error.message);
-      throw new InternalServerErrorException('Unable to update balance');
+      if (error instanceof HttpException) throw error;
+      throw new InternalServerErrorException('Unable to update balance', { cause: error });
     }
   }
 
@@ -210,7 +210,8 @@ export class BalanceService {
 
       await this.remove(balance._id);
     } catch (error) {
-      throw new InternalServerErrorException('Unable to delete balance');
+      if (error instanceof HttpException) throw error;
+      throw new InternalServerErrorException('Unable to delete balance', { cause: error });
     }
   }
 

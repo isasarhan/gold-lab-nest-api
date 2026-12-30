@@ -24,6 +24,9 @@ import { AuthMiddleware } from './common/middlewares/auth.middleware';
 import { DailyWorkflowModule } from './modules/daily-workflow/daily-workflow.module';
 import { EmployeeAttendanceModule } from './modules/attendance/attendance.module';
 import { SalaryPaymentModule } from './modules/salary-payment/salary-payment.module';
+import { LoggingModule } from './common/logging/logging.module';
+import { SentryModule } from '@sentry/nestjs/setup';
+import { RequestContextMiddleware } from './common/middlewares/request-context.middleware';
 
 @Module({
   imports:
@@ -32,13 +35,16 @@ import { SalaryPaymentModule } from './modules/salary-payment/salary-payment.mod
       load: [configuration],
     }),
     MongooseModule.forRoot(`${process.env.DATABASE_HOST}`),
-      AuthModule,  SalaryPaymentModule, EmployeeAttendanceModule, UserModule, CustomerModule, BalanceModule, AnalyticModule, OrderModule,
+      SentryModule.forRoot(), LoggingModule, AuthModule,  SalaryPaymentModule, EmployeeAttendanceModule, UserModule, CustomerModule, BalanceModule, AnalyticModule, OrderModule,
       SupplyPaymentModule, InvoiceModule, InventoryModule, SupplierModule, SupplyModule, SettingModule, EmployeeModule, CustomerPaymentModule, DailyWorkflowModule],
   controllers: [AppController],
   providers: [AppService, { provide: APP_GUARD, useClass: RolesGuard }],
 })
 export class AppModule implements NestModule {
   configure(consumer: MiddlewareConsumer) {
+    consumer
+      .apply(RequestContextMiddleware)
+      .forRoutes({ path: '*', method: RequestMethod.ALL })
     consumer
       .apply(AuthMiddleware)
       .exclude(
