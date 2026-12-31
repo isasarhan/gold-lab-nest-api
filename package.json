@@ -20,7 +20,8 @@
     "test:debug": "node --inspect-brk -r tsconfig-paths/register -r ts-node/register node_modules/.bin/jest --runInBand",
     "test:e2e": "jest --config ./test/jest-e2e.json",
     "seed": "npx ts-node -r tsconfig-paths/register src/seed.ts",
-    "migrate:salary-payments": "node scripts/migrate-salary-payments.js"
+    "migrate:salary-payments": "node scripts/migrate-salary-payments.js",
+    "migrate:employee-phone": "node scripts/migrate-employee-phone.js"
   },
   "dependencies": {
     "@nestjs/cli": "^11.0.24",
