@@ -1,14 +1,14 @@
-import { Injectable, NotFoundException, UnauthorizedException } from "@nestjs/common"
+import { ForbiddenException, Injectable, NotFoundException, UnauthorizedException } from "@nestjs/common"
 import * as jwt from 'jsonwebtoken'
-import { CreateUserDto } from "../user/dto/create.dto"
+import { RegisterDto } from "./dto/register.dto"
 import { UserService } from "../user/user.service"
 
 @Injectable()
 export class AuthService {
     constructor(private usersService: UserService) { }
 
-    async register(userDto: CreateUserDto) {
-        return await this.usersService.create(userDto)
+    async register(registerDto: RegisterDto) {
+        return await this.usersService.create(registerDto)
     }
 
     async signIn(email: string, password: string) {
@@ -21,6 +21,11 @@ export class AuthService {
 
         if (!isPasswordValid) {
             throw new UnauthorizedException('Invalid credentials')
+        }
+
+        // After the password check, so it doesn't tell strangers which accounts are waiting.
+        if (!user.isApproved) {
+            throw new ForbiddenException('Your account is waiting for approval')
         }
 
         const token = this.generateJwtToken(user._id.toString())

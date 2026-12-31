@@ -1,7 +1,7 @@
 import { Body, Controller, Post } from "@nestjs/common";
 import { AuthService } from "./auth.service";
 import { SignInDto } from "./dto/signin.dto";
-import { CreateUserDto } from "../user/dto/create.dto";
+import { RegisterDto } from "./dto/register.dto";
 import { Public } from "src/common/decorators/public.decorator";
 
 @Public()
@@ -10,8 +10,8 @@ export class AuthController {
     constructor(private authService: AuthService) { }
 
     @Post('register')
-    async register(@Body() createUserDto: CreateUserDto) {
-        return await this.authService.register(createUserDto);
+    async register(@Body() registerDto: RegisterDto) {
+        return await this.authService.register(registerDto);
     }
 
     @Post('login')
