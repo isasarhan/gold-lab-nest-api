@@ -10,7 +10,7 @@ export class AnalyticController {
     constructor(private readonly service: AnalyticService) { }
 
     @Get("customer/revenue/year")
-    findTotalYearRevenue(@Query() args: { customerId: string, year: number }) {        
+    findTotalYearRevenue(@Query() args: GetCustomerAnalyticsDto) {
         return this.service.getTotalYearRevenue(args.customerId, args.year);
     }
 
@@ -20,7 +20,7 @@ export class AnalyticController {
     }
 
     @Get("customer/receipts")
-    findAll(@Query() args: { customerId: string, year: number }) {
+    findAll(@Query() args: GetCustomerAnalyticsDto) {
         return this.service.getKaserGoldRevenue(args.customerId, args.year);
     }
 

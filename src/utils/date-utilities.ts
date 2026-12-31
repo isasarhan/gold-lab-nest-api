@@ -1,3 +1,21 @@
+/** The workshop's time zone: it decides which day and month a record belongs to. */
+export const SHOP_TIME_ZONE = 'Asia/Beirut';
+
+const shopClock = new Intl.DateTimeFormat('en-US', {
+    timeZone: SHOP_TIME_ZONE, hourCycle: 'h23',
+    year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric',
+});
+
+/** The moment a month starts in the workshop, whatever the server's time zone. Month 0 is January. */
+export function startOfShopMonth(year: number, month: number) {
+    const utc = Date.UTC(year, month, 1);
+    const clock = Object.fromEntries(shopClock.formatToParts(utc).map(({ type, value }) => [type, Number(value)]));
+    const offset = Date.UTC(clock.year, clock.month - 1, clock.day, clock.hour, clock.minute, clock.second) - utc;
+    return new Date(utc - offset);
+}
+
+export const shopYearRange = (year: number) => ({ start: startOfShopMonth(year, 0), end: startOfShopMonth(year + 1, 0) });
+
 export function getStartOfMonth(year: number, month: number) {
     return new Date(year, month, 1);
 }
@@ -19,11 +37,11 @@ export function resolveAnalyticsDateRange(args: {
     const year = args.year || new Date().getFullYear();
     if (args.month) {
         return {
-            start: new Date(year, args.month - 1, 1),
-            end: new Date(year, args.month, 1),
+            start: startOfShopMonth(year, args.month - 1),
+            end: startOfShopMonth(year, args.month),
         };
     }
-    return { start: new Date(year, 0, 1), end: new Date(year + 1, 0, 1) };
+    return shopYearRange(year);
 }
 
 export const getAllYearMonths = (year: number) => {

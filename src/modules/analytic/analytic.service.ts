@@ -16,13 +16,13 @@ export class AnalyticService {
         private readonly orderService: OrderService,
     ) { }
 
-    async getTotalYearRevenue(customerId: string | null, year: number = new Date().getFullYear()) {        
+    async getTotalYearRevenue(customerId?: string, year: number = new Date().getFullYear()) {        
         try {
             if (customerId) {
                 await this.customerService.findOne(customerId);
             }
 
-            const aggregatedData = await this.invoiceService.aggregateYearlyRevenue(customerId, year);            
+            const aggregatedData = await this.invoiceService.aggregateYearlyRevenue(customerId ?? null, year);
 
             // Format to include all 12 months even if some are missing
             const revenues = monthShort.map((month, i) => {
@@ -60,13 +60,13 @@ export class AnalyticService {
         }
     }
 
-    async getKaserGoldRevenue(customer: string, year: number = new Date().getFullYear()) {
+    async getKaserGoldRevenue(customer?: string, year: number = new Date().getFullYear()) {
         try {
             if (customer) {
                 await this.customerService.findOne(customer);
             }
 
-            const aggregated = await this.customerPaymentService.aggregateKaserGoldRevenue(customer, year);            
+            const aggregated = await this.customerPaymentService.aggregateKaserGoldRevenue(customer ?? null, year);
             
             const kaser = monthShort.map((month, index) => {
                 const record = aggregated.find(item => item._id === index + 1);
@@ -78,6 +78,8 @@ export class AnalyticService {
                     totalWeight21k: record?.totalWeight21k || 0,
                     totalWeight995: record?.totalWeight995 || 0,
                     totalWeight999: record?.totalWeight999 || 0,
+                    totalWeightOther: record?.totalWeightOther || 0,
+                    totalGold: record?.totalGold || 0,
                 };
             });
 

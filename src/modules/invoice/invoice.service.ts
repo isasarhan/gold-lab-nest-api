@@ -8,7 +8,8 @@ import { UpdateInvoiceDto } from './dto/update.dto';
 import { IFilter } from 'src/common/types/filter';
 import { GetInvoicesFilterDto } from './dto/getAll.dto';
 import { OrderService } from 'src/modules/order/order.service';
-import { parseKarat } from 'src/utils';
+import { invoiceGold } from 'src/utils/gold';
+import { SHOP_TIME_ZONE, shopYearRange } from 'src/utils/date-utilities';
 import { Karat } from 'src/modules/order/schema/order.schema';
 import { BalanceService } from 'src/modules/balance/balance.service';
 import { NEWEST_FIRST } from 'src/common/utils/sort';
@@ -65,7 +66,7 @@ export class InvoiceService {
           totals.totalCash +
           (order.weight * order.perGram + order.perItem * order.quantity),
         totalWeight:
-          totals.totalWeight + (order.weight * parseKarat(order.karat)) / 995,
+          totals.totalWeight + invoiceGold(order.weight, order.karat),
       }),
       { totalCash: 0, totalWeight: 0 },
     );
@@ -231,8 +232,7 @@ export class InvoiceService {
   }
 
   async aggregateYearlyRevenue(customerId: string | null, year: number) {
-    const start = new Date(Date.UTC(year, 0, 1));
-    const end = new Date(Date.UTC(year + 1, 0, 1));
+    const { start, end } = shopYearRange(year);
     const match: any = {
       date: {
         $gte: start,
@@ -248,7 +248,7 @@ export class InvoiceService {
       { $match: match },
       {
         $group: {
-          _id: { $month: "$date" },
+          _id: { $month: { date: '$date', timezone: SHOP_TIME_ZONE } },
           totalCash: { $sum: "$totalCash" },
           totalWeight: { $sum: "$totalWeight" },
         },
