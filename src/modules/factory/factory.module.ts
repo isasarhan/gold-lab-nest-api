@@ -4,6 +4,7 @@ import { EmployeeModule } from '../employee/employee.module';
 import { User, UserSchema } from '../user/schema/user.schema';
 import { BalanceReportService } from './balance-report.service';
 import { FactoryController } from './factory.controller';
+import { MeltService } from './melt.service';
 import { MovementService } from './movement.service';
 import { PostingService } from './posting.service';
 import { FactoryRulesService } from './rules.service';
@@ -12,12 +13,14 @@ import { FactorySection, FactorySectionSchema } from './schema/factory-section.s
 import { FactorySetting, FactorySettingSchema } from './schema/factory-setting.schema';
 import { GoldBalance, GoldBalanceSchema } from './schema/gold-balance.schema';
 import { GoldMovement, GoldMovementSchema } from './schema/gold-movement.schema';
+import { Melt, MeltSchema } from './schema/melt.schema';
 import { FactorySetupService } from './setup.service';
 
 @Module({
   imports: [
     EmployeeModule,
     MongooseModule.forFeature([
+      { name: Melt.name, schema: MeltSchema },
       { name: FactoryLine.name, schema: FactoryLineSchema },
       { name: FactorySection.name, schema: FactorySectionSchema },
       { name: FactorySetting.name, schema: FactorySettingSchema },
@@ -28,7 +31,7 @@ import { FactorySetupService } from './setup.service';
     ]),
   ],
   controllers: [FactoryController],
-  providers: [PostingService, FactoryRulesService, MovementService, BalanceReportService, FactorySetupService],
+  providers: [PostingService, FactoryRulesService, MovementService, MeltService, BalanceReportService, FactorySetupService],
   exports: [MovementService],
 })
 export class FactoryModule {}
