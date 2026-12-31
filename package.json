@@ -23,15 +23,15 @@
     "migrate:salary-payments": "node scripts/migrate-salary-payments.js"
   },
   "dependencies": {
-    "@nestjs/cli": "^11.0.0",
-    "@nestjs/common": "^11.1.0",
-    "@nestjs/config": "^4.0.2",
-    "@nestjs/core": "^11.0.1",
-    "@nestjs/mapped-types": "^2.1.0",
+    "@nestjs/cli": "^11.0.24",
+    "@nestjs/common": "^11.2.16",
+    "@nestjs/config": "^4.0.4",
+    "@nestjs/core": "^11.2.16",
+    "@nestjs/mapped-types": "^2.1.1",
     "@nestjs/mongoose": "^11.0.3",
-    "@nestjs/platform-express": "^11.0.1",
-    "@nestjs/schematics": "^11.0.0",
-    "@nestjs/swagger": "^11.2.6",
+    "@nestjs/platform-express": "^11.2.16",
+    "@nestjs/schematics": "^11.1.0",
+    "@nestjs/swagger": "^11.4.8",
     "@sentry/nestjs": "^11.30.0",
     "@types/express": "^5.0.0",
     "@types/multer": "^1.4.12",
@@ -41,8 +41,8 @@
     "class-validator": "^0.14.2",
     "cookie-parser": "^1.4.7",
     "jsonwebtoken": "^9.0.2",
-    "mongoose": "^8.14.1",
-    "papaparse": "^5.5.2",
+    "mongoose": "^8.24.15",
+    "papaparse": "^5.7.2",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.1",
     "typescript": "^5.7.3",
@@ -70,7 +70,7 @@
     "ts-loader": "^9.5.2",
     "ts-node": "^10.9.2",
     "tsconfig-paths": "^4.2.0",
-    "typescript-eslint": "^8.20.0"
+    "typescript-eslint": "^8.79.0"
   },
   "jest": {
     "moduleFileExtensions": [
