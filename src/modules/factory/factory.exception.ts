@@ -27,7 +27,12 @@ export type FactoryErrorCode =
   | 'FACTORY_NOTHING_TO_CLOSE'
   | 'FACTORY_NOT_LATEST_CLOSING'
   | 'FACTORY_PART_OF_MELT'
-  | 'FACTORY_PART_OF_CLOSING';
+  | 'FACTORY_PART_OF_CLOSING'
+  | 'FACTORY_SECTION_EXISTS'
+  | 'FACTORY_KARAT_RANGE_INVALID'
+  | 'FACTORY_VALUE_FIXED'
+  | 'FACTORY_SECTION_IN_USE'
+  | 'FACTORY_SECTION_FIXED';
 
 /** `code` and `params` let the web app show the error in Arabic; `message` is for logs and other clients. */
 export class FactoryException extends HttpException {

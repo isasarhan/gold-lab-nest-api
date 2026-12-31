@@ -17,6 +17,7 @@ import { FactorySetting, FactorySettingSchema } from './schema/factory-setting.s
 import { GoldBalance, GoldBalanceSchema } from './schema/gold-balance.schema';
 import { GoldMovement, GoldMovementSchema } from './schema/gold-movement.schema';
 import { Melt, MeltSchema } from './schema/melt.schema';
+import { FactorySettingsService } from './settings.service';
 import { FactorySetupService } from './setup.service';
 
 @Module({
@@ -35,7 +36,7 @@ import { FactorySetupService } from './setup.service';
     ]),
   ],
   controllers: [FactoryController],
-  providers: [PostingService, FactoryRulesService, MovementService, MeltService, ClosingService, BalanceReportService, LossReportService, FactorySetupService],
+  providers: [PostingService, FactoryRulesService, MovementService, MeltService, ClosingService, BalanceReportService, LossReportService, FactorySettingsService, FactorySetupService],
   exports: [MovementService],
 })
 export class FactoryModule {}

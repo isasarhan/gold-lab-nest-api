@@ -32,6 +32,10 @@ export class FactorySetting {
 
   @Prop({ default: 0 })
   lastClosingNo: number;
+
+  /** Changed with a section's rules, so that waits for a handover that is being saved. */
+  @Prop({ default: 0 })
+  sectionChanges: number;
 }
 
 export const FactorySettingSchema = SchemaFactory.createForClass(FactorySetting);

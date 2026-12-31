@@ -273,7 +273,7 @@ describe('Factory losses', () => {
       expect(await report('?line=laser')).toMatchObject({ sections: [], total: { net: 0 } });
       expect(await integrity()).toEqual({ ok: true, differences: [] });
 
-      await db.model('FactorySection').updateOne({ code: 'setting' }, { allowedLossPct: 0.1 });
+      await request(app.getHttpServer()).patch('/factory/sections/setting').send({ allowedLossPct: 0.1 }).expect(200);
       expect((await report()).sections.find(({ section }: any) => section === 'setting').overLimit).toBe(true);
     });
 
@@ -284,6 +284,54 @@ describe('Factory losses', () => {
       const dust = await send('recoveries/add', { section: 'setting', line: 'wedding', weight: 0.4, karat: 995 });
       await send(`movements/${dust._id}/reverse`, {});
       expect((await report()).total).toMatchObject({ loss: { weight: 0 }, recovered: { weight: 0 }, net: 0, count: 0 });
+    });
+  });
+
+  describe('settings', () => {
+    const patch = (url: string, data: object) => request(app.getHttpServer()).patch(`/factory/${url}`).send(data);
+
+    it('are changed by an admin only', async () => {
+      await patch('settings', { colors: ['yellow'] }).expect(403);
+      await patch('sections/setting', { allowedLossPct: 1 }).expect(403);
+      await post('/factory/sections/add', {}).expect(403);
+    });
+
+    it('keep the karat ranges apart and the built-in descriptions', async () => {
+      role = 'admin';
+      const { karatRanges, forms, colors } = (await get('/factory/settings')).body;
+      const [first, ...rest] = karatRanges;
+      expect((await patch('settings', { karatRanges: [{ ...first, max: 870 }, ...rest] }).expect(422)).body.code).toBe('FACTORY_KARAT_RANGE_INVALID');
+      await patch('settings', { karatRanges: rest }).expect(400);
+      expect((await patch('settings', { forms: ['metal'] }).expect(422)).body.code).toBe('FACTORY_VALUE_FIXED');
+      await patch('settings', { colors: ['أصفر'] }).expect(400);
+      const saved = await patch('settings', { colors: [...colors, 'rose-gold'], forms: [...forms, 'wire'] }).expect(200);
+      expect(saved.body).toMatchObject({ colors: expect.arrayContaining(['rose-gold']), karatRanges });
+      await move('receiving', 'vault', 1, { color: 'rose-gold', form: 'wire' });
+    });
+
+    it('add a section that works at once', async () => {
+      role = 'admin';
+      const enamel = { code: 'enamel', lines: ['wedding'], countMode: 'balanced', needsWorker: false, routesTo: ['vault'] };
+      await post('/factory/sections/add', enamel).expect(201);
+      expect((await post('/factory/sections/add', enamel).expect(422)).body.code).toBe('FACTORY_SECTION_EXISTS');
+      await move('receiving', 'vault', 5);
+      await move('vault', 'enamel', 5);
+      expect((await patch('sections/enamel', { active: false }).expect(422)).body.code).toBe('FACTORY_SECTION_IN_USE');
+      await move('enamel', 'vault', 5);
+      await patch('sections/enamel', { active: false }).expect(200);
+      const codes = async (query = '') => (await get(`/factory/sections${query}`)).body.map(({ code }: any) => code);
+      expect(await codes()).not.toContain('enamel');
+      expect(await codes('?all=true')).toContain('enamel');
+      await fails('FACTORY_ROUTE_NOT_ALLOWED', 'movements/add', body('vault', 'enamel', 1));
+    });
+
+    it('protect the sections the system needs', async () => {
+      role = 'admin';
+      for (const [code, change] of [['vault', { active: false }], ['melting', { active: false }], ['customer', { countMode: 'none' }]] as const) {
+        expect((await patch(`sections/${code}`, change).expect(422)).body.code).toBe('FACTORY_SECTION_FIXED');
+      }
+      expect((await patch('sections/setting', { routesTo: ['loss'] }).expect(422)).body.code).toBe('FACTORY_ROUTE_NOT_ALLOWED');
+      await patch('sections/setting', { allowedLossPct: null, routesTo: ['vault'] }).expect(200);
     });
   });
 
