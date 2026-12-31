@@ -24,6 +24,8 @@ export class EmployeeService {
       ...args.name && { name: args.name },
       ...args.email && { email: args.email },
       ...args.phone && { phone: args.phone },
+      ...args.section && { sections: args.section },
+      ...args.active && { active: args.active === 'true' ? { $ne: false } : false },
       ...args.searchTerm && {
         $or: [
           { name: { $regex: escapeRegex(args.searchTerm), $options: 'i' } },

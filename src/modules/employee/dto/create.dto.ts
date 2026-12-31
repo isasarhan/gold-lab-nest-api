@@ -1,4 +1,5 @@
-import { IsOptional, IsString, IsNumber, IsEmail } from 'class-validator';
+import { Transform } from 'class-transformer';
+import { ArrayUnique, IsArray, IsBoolean, IsEmail, IsNumber, IsOptional, IsString } from 'class-validator';
 
 export class CreateEmployeeDto {
   @IsString()
@@ -8,9 +9,11 @@ export class CreateEmployeeDto {
   @IsString()
   position?: string;
 
+  /** Empty is saved as null, so several employees can have no phone. */
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() || null : value))
   @IsOptional()
   @IsString()
-  phone?: string;
+  phone?: string | null;
 
   @IsOptional()
   @IsEmail()
@@ -18,4 +21,14 @@ export class CreateEmployeeDto {
 
   @IsNumber()
   salary?: number
+
+  @IsOptional()
+  @IsArray()
+  @ArrayUnique()
+  @IsString({ each: true })
+  sections?: string[];
+
+  @IsOptional()
+  @IsBoolean()
+  active?: boolean;
 }
