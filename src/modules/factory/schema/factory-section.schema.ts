@@ -24,6 +24,10 @@ export class FactorySection {
   @Prop({ default: false })
   needsWorker: boolean;
 
+  /** Loss above this % of the gold received is highlighted. Null: no limit. */
+  @Prop({ type: Number, default: null, min: 0, max: 100 })
+  allowedLossPct: number | null;
+
   @Prop({ default: 0 })
   order: number;
 

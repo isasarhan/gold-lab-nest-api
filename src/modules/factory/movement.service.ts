@@ -3,9 +3,10 @@ import { InjectModel } from '@nestjs/mongoose';
 import { FilterQuery, Model, Types } from 'mongoose';
 import { toGrams, toKarat } from 'src/utils/factory-gold';
 import { escapeRegex } from 'src/utils/escape-regex';
+import { CreateRecoveryDto } from './dto/closing.dto';
 import { CreateMovementDto, CreateOpeningDto, ReverseMovementDto } from './dto/create-movement.dto';
 import { GetMovementsFilterDto } from './dto/getAll.dto';
-import { LineMode, MovementKind, SectionKind } from './factory.constants';
+import { GoldForm, LineMode, OUTSIDE_KINDS, MovementKind, SectionKind } from './factory.constants';
 import { FactoryException } from './factory.exception';
 import { Posting, PostingService } from './posting.service';
 import { FactoryRulesService } from './rules.service';
@@ -83,6 +84,30 @@ export class MovementService {
     }
     const saved = await this.posting.post(postings);
     return { count: saved.length };
+  }
+
+  /** Gold got back from dust and floor sweepings. It lowers the loss of the section it came from. */
+  async recover({ section, ...dto }: CreateRecoveryDto, createdBy: Types.ObjectId | null) {
+    const setup = await this.rules.setup();
+    const from = this.rules.section(section, setup);
+    if (OUTSIDE_KINDS.includes(from.kind)) {
+      throw new FactoryException('FACTORY_ROUTE_NOT_ALLOWED', `Dust can't come from ${section}`, { from: section, to: 'vault' });
+    }
+    const metal = { ...dto, form: GoldForm.Metal };
+    const [saved] = await this.posting.post([
+      {
+        ...this.rules.gold(metal, [this.rules.section('vault', setup), from], setup),
+        ...this.rules.karat(metal, setup),
+        requestId: dto.requestId,
+        kind: MovementKind.Recovery,
+        from: { section: 'loss', employee: null },
+        to: { section: 'vault', employee: null },
+        recoveredFrom: section,
+        date: this.rules.date(dto.date),
+        createdBy,
+      },
+    ]);
+    return this.findOne(saved.id);
   }
 
   async reverse(id: string, { requestId, note }: ReverseMovementDto, createdBy: Types.ObjectId | null) {
@@ -164,5 +189,6 @@ const toView = (movement: PopulatedMovement) => {
     reversedBy: movement.reversedBy ?? null,
     meltId: movement.meltId ?? null,
     closingId: movement.closingId ?? null,
+    recoveredFrom: movement.recoveredFrom ?? null,
   };
 };

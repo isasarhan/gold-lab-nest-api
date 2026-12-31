@@ -6,10 +6,11 @@ import { RequestWithUser } from 'src/common/types/request-with-user';
 import { Role } from '../user/schema/user.schema';
 import { BalanceReportService } from './balance-report.service';
 import { ClosingService } from './closing.service';
-import { CreateBrokenDto, CreateClosingDto } from './dto/closing.dto';
+import { CreateBrokenDto, CreateClosingDto, CreateRecoveryDto } from './dto/closing.dto';
 import { CreateMovementDto, CreateOpeningDto, ReverseMovementDto } from './dto/create-movement.dto';
-import { GetBalancesFilterDto, GetContentsDto, GetMovementsFilterDto, GetRecordsFilterDto } from './dto/getAll.dto';
+import { GetBalancesFilterDto, GetContentsDto, GetLossesDto, GetMovementsFilterDto, GetRecordsFilterDto } from './dto/getAll.dto';
 import { CreateMeltDto } from './dto/melt.dto';
+import { LossReportService } from './loss-report.service';
 import { MeltService } from './melt.service';
 import { MovementService } from './movement.service';
 import { FactoryLine } from './schema/factory-line.schema';
@@ -28,6 +29,7 @@ export class FactoryController {
     private readonly melts: MeltService,
     private readonly closings: ClosingService,
     private readonly balances: BalanceReportService,
+    private readonly losses: LossReportService,
   ) {}
 
   @Get('lines')
@@ -76,6 +78,17 @@ export class FactoryController {
   @Roles(Role.Admin, Role.Manager)
   breakPieces(@Body() dto: CreateBrokenDto, @Req() request: RequestWithUser) {
     return this.closings.breakPieces(dto, userId(request));
+  }
+
+  @Post('recoveries/add')
+  @Roles(Role.Admin, Role.Manager)
+  recover(@Body() dto: CreateRecoveryDto, @Req() request: RequestWithUser) {
+    return this.movements.recover(dto, userId(request));
+  }
+
+  @Get('reports/losses')
+  findLosses(@Query() args: GetLossesDto) {
+    return this.losses.find(args);
   }
 
   @Get('melts')
