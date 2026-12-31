@@ -6,6 +6,12 @@ import mongoose, { Types } from 'mongoose';
 import * as bcrypt from 'bcryptjs';
 import * as dotenv from 'dotenv';
 import * as path from 'path';
+import { randomUUID } from 'crypto';
+import { Module } from '@nestjs/common';
+import { NestFactory } from '@nestjs/core';
+import { MongooseModule } from '@nestjs/mongoose';
+import { FactoryModule } from './modules/factory/factory.module';
+import { MovementService } from './modules/factory/movement.service';
 
 dotenv.config({ path: path.resolve(__dirname, '../.env') });
 
@@ -34,7 +40,7 @@ const CustomerSchema = new mongoose.Schema({
   type: { type: String, enum: Object.values(CustomerType), default: CustomerType.Retailer },
 });
 
-const EmployeeSchema = new mongoose.Schema({ name: String, position: String, phone: String, email: String, salary: Number }, { timestamps: true });
+const EmployeeSchema = new mongoose.Schema({ name: String, position: String, phone: String, email: String, salary: Number, sections: [String], active: Boolean }, { timestamps: true });
 
 const SupplierSchema = new mongoose.Schema({ name: String, weight: { type: Number, default: 0 }, silver: { type: Number, default: 0 }, cash: { type: Number, default: 0 }, phone: String, description: String }, { timestamps: true });
 
@@ -90,6 +96,59 @@ const ExpenseSchema = new mongoose.Schema({
   amount: Number, description: String, date: Date, category: { type: Types.ObjectId, ref: 'ExpenseCategory' },
   type: { type: String, enum: Object.values(ExpenseType), default: ExpenseType.OneTime },
 }, { timestamps: true });
+
+// ── Factory ───────────────────────────────────────────────────────────────────
+
+/** Uses the API's own services, so the demo entries follow the same rules as real ones. */
+async function seedFactory(workers: Record<'rami' | 'lara' | 'karim', string>) {
+  console.log('Seeding factory gold...');
+  const { db } = mongoose.connection;
+  for (const name of ['goldmovements', 'goldbalances', 'factorylines', 'factorysections', 'factorysettings']) {
+    await db!.collection(name).deleteMany({});
+  }
+
+  @Module({ imports: [MongooseModule.forRoot(process.env.DATABASE_HOST!), FactoryModule] })
+  class FactorySeedModule {}
+  // Starting it also adds the default lines, sections and settings.
+  const app = await NestFactory.createApplicationContext(FactorySeedModule, { logger: ['error'] });
+  const service = app.get(MovementService);
+
+  const place = (text: string) => {
+    const [section, name] = text.split('/');
+    return { section, employee: workers[name as keyof typeof workers] };
+  };
+  const start = Date.now() - 6 * 3_600_000;
+  const gold = { line: 'wedding', karatGroup: Karat.K18 as any, color: 'yellow' };
+  const rings = { form: 'rings', count: 100, batchNo: 'W-101' };
+  await service.open({
+    requestId: randomUUID(),
+    date: new Date(start - 86_400_000),
+    items: [
+      { ...gold, to: place('vault'), weight: 850, form: 'metal' },
+      { ...gold, to: place('vault'), weight: 120, form: 'metal', karatGroup: Karat.K21 as any },
+      { ...gold, to: place('vault'), weight: 200, form: 'metal', karatGroup: Karat.K24 as any, color: undefined },
+      { ...gold, to: place('finished'), weight: 260, form: 'rings', count: 52 },
+    ],
+  }, null);
+
+  const day: [string, string, number, object][] = [
+    ['vault', 'rolling/rami', 520, { form: 'metal' }],
+    ['rolling/rami', 'bench/rami', 519, { form: 'metal' }],
+    ['bench/rami', 'engraving/lara', 505, rings],
+    ['bench/rami', 'vault', 13, { form: 'filings' }],
+    ['engraving/lara', 'setting/karim', 500, rings],
+    ['vault', 'setting/karim', 10, { form: 'solder' }],
+    ['receiving', 'vault', 5, { form: 'stones', color: undefined }],
+    ['vault', 'setting/karim', 5, { form: 'stones', color: undefined }],
+    ['setting/karim', 'polishing/lara', 304, { ...rings, count: 60 }],
+    ['polishing/lara', 'finished', 151.8, { ...rings, count: 30 }],
+  ];
+  for (const [index, [from, to, weight, more]] of day.entries()) {
+    const date = new Date(start + index * 1_800_000);
+    await service.create({ ...gold, ...more, requestId: randomUUID(), from: place(from), to: place(to), weight, date } as any, null);
+  }
+  await app.close();
+}
 
 // ── Models ────────────────────────────────────────────────────────────────────
 
@@ -218,10 +277,10 @@ async function seed() {
   // ── Employees ──────────────────────────────────────────────────────────────
   console.log('Seeding employees...');
   const employees = await Employee.insertMany([
-    { name: 'Rami Saleh', position: 'Goldsmith', phone: '+961 70 100 200', email: 'rami@goldlab.com', salary: 1200 },
-    { name: 'Lara Nassar', position: 'Polisher', phone: '+961 71 300 400', email: 'lara@goldlab.com', salary: 900 },
-    { name: 'Karim Mansour', position: 'Setter', phone: '+961 3 500 600', email: 'karim@goldlab.com', salary: 1100 },
-    { name: 'Maya Haddad', position: 'Sales', phone: '+961 76 700 800', email: 'maya@goldlab.com', salary: 1000 },
+    { name: 'Rami Saleh', position: 'Goldsmith', phone: '+961 70 100 200', email: 'rami@goldlab.com', salary: 1200, sections: ['rolling', 'bench'], active: true },
+    { name: 'Lara Nassar', position: 'Polisher', phone: '+961 71 300 400', email: 'lara@goldlab.com', salary: 900, sections: ['engraving', 'polishing'], active: true },
+    { name: 'Karim Mansour', position: 'Setter', phone: '+961 3 500 600', email: 'karim@goldlab.com', salary: 1100, sections: ['setting'], active: true },
+    { name: 'Maya Haddad', position: 'Sales', phone: '+961 76 700 800', email: 'maya@goldlab.com', salary: 1000, sections: [], active: true },
   ]);
   const [eRami, eLara, eKarim, eMaya] = employees;
 
@@ -436,6 +495,8 @@ async function seed() {
     });
   }
   await DailyWorkflow.insertMany(workflows);
+
+  await seedFactory({ rami: eRami.id, lara: eLara.id, karim: eKarim.id });
 
   // ── Done ──────────────────────────────────────────────────────────────────
   console.log('\n✔  Database seeded successfully!\n');

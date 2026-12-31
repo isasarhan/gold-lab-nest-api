@@ -8,6 +8,9 @@ interface ErrorResponse {
   status: number;
   message: string | string[];
   error: string;
+  /** Set by errors the web app translates, with the values its text needs. */
+  code?: string;
+  params?: Record<string, unknown>;
 }
 
 const DUPLICATE_KEY = 11000;
@@ -21,7 +24,8 @@ export function toErrorResponse(exception: unknown): ErrorResponse {
       typeof body === 'object' && body && 'message' in body ? (body as any).message : body;
     const error =
       typeof body === 'object' && body && 'error' in body ? (body as any).error : HttpStatus[status];
-    return { status, message, error };
+    const { code, params } = (typeof body === 'object' && body ? body : {}) as Pick<ErrorResponse, 'code' | 'params'>;
+    return { status, message, error, ...(code && { code }), ...(params && { params }) };
   }
 
   if (exception instanceof MongooseError.CastError) {
@@ -61,7 +65,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
     const ctx = host.switchToHttp();
     const response = ctx.getResponse<Response>();
     const request = ctx.getRequest<Request>();
-    const { status, message, error } = toErrorResponse(exception);
+    const { status, message, error, code, params } = toErrorResponse(exception);
     const requestId = getContext()?.requestId;
 
     const summary = `${request.method} ${request.originalUrl} → ${status}`;
@@ -75,6 +79,8 @@ export class AllExceptionsFilter implements ExceptionFilter {
       statusCode: status,
       message,
       error,
+      ...(code && { code }),
+      ...(params && { params }),
       timestamp: new Date().toISOString(),
       path: request.url,
       ...(requestId && { requestId }),

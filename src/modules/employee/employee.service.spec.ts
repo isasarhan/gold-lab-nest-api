@@ -2,6 +2,7 @@ import { getModelToken } from '@nestjs/mongoose';
 import { Test, TestingModule } from '@nestjs/testing';
 import { EmployeeService } from './employee.service';
 import { Employee } from './schema/employee.schema';
+import { GoldMovement } from '../factory/schema/gold-movement.schema';
 
 describe('EmployeeService', () => {
   let service: EmployeeService;
@@ -21,6 +22,7 @@ describe('EmployeeService', () => {
       providers: [
         EmployeeService,
         { provide: getModelToken(Employee.name), useValue: model },
+        { provide: getModelToken(GoldMovement.name), useValue: {} },
       ],
     }).compile();
 

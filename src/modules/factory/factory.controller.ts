@@ -1,0 +1,82 @@
+import { Body, Controller, Get, Param, Post, Query, Req } from '@nestjs/common';
+import { InjectModel } from '@nestjs/mongoose';
+import { Model, Types } from 'mongoose';
+import { Roles } from 'src/common/decorators/roles.decorator';
+import { RequestWithUser } from 'src/common/types/request-with-user';
+import { Role } from '../user/schema/user.schema';
+import { BalanceReportService } from './balance-report.service';
+import { CreateMovementDto, CreateOpeningDto, ReverseMovementDto } from './dto/create-movement.dto';
+import { GetBalancesFilterDto, GetContentsDto, GetMovementsFilterDto } from './dto/getAll.dto';
+import { MovementService } from './movement.service';
+import { FactoryLine } from './schema/factory-line.schema';
+import { FactorySection } from './schema/factory-section.schema';
+import { FactorySetting } from './schema/factory-setting.schema';
+
+/** Reading is for admins, managers (the accountant) and moderators. A method's own @Roles replaces this one. */
+@Controller('factory')
+@Roles(Role.Admin, Role.Manager, Role.Moderator)
+export class FactoryController {
+  constructor(
+    @InjectModel(FactoryLine.name) private readonly lines: Model<FactoryLine>,
+    @InjectModel(FactorySection.name) private readonly sections: Model<FactorySection>,
+    @InjectModel(FactorySetting.name) private readonly settings: Model<FactorySetting>,
+    private readonly movements: MovementService,
+    private readonly balances: BalanceReportService,
+  ) {}
+
+  @Get('lines')
+  findLines() {
+    return this.lines.find({ active: true }).sort({ order: 1 });
+  }
+
+  @Get('sections')
+  findSections() {
+    return this.sections.find({ active: true }).sort({ order: 1 });
+  }
+
+  @Get('settings')
+  findSettings() {
+    return this.settings.findOne({ key: 'factory' }).select('karatRanges colors forms goLiveDate');
+  }
+
+  @Get('balances')
+  findBalances(@Query() { line }: GetBalancesFilterDto) {
+    return this.balances.findAll(line);
+  }
+
+  @Get('contents')
+  findContents(@Query() { section }: GetContentsDto) {
+    return this.balances.contents(section);
+  }
+
+  @Get('movements')
+  findMovements(@Query() args: GetMovementsFilterDto) {
+    return this.movements.findAll(args);
+  }
+
+  @Post('movements/add')
+  @Roles(Role.Admin, Role.Manager)
+  create(@Body() dto: CreateMovementDto, @Req() request: RequestWithUser) {
+    return this.movements.create(dto, userId(request));
+  }
+
+  @Post('movements/:id/reverse')
+  @Roles(Role.Admin, Role.Manager)
+  reverse(@Param('id') id: string, @Body() dto: ReverseMovementDto, @Req() request: RequestWithUser) {
+    return this.movements.reverse(id, dto, userId(request));
+  }
+
+  @Post('opening')
+  @Roles(Role.Admin)
+  open(@Body() dto: CreateOpeningDto, @Req() request: RequestWithUser) {
+    return this.movements.open(dto, userId(request));
+  }
+
+  @Get('integrity')
+  @Roles(Role.Admin)
+  integrity() {
+    return this.balances.integrity();
+  }
+}
+
+const userId = ({ user }: RequestWithUser) => (user as { _id: Types.ObjectId } | null | undefined)?._id ?? null;
