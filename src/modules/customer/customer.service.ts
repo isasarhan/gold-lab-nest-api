@@ -10,6 +10,9 @@ import { BalanceService } from '../balance/balance.service';
 import { IFilter } from 'src/common/types/filter';
 import { GetCustomerFilterDto } from './dto/getAll.dto';
 
+/** Alphabetical whatever the capitals and accents: amal, Bekaa, Émile. */
+const NAME_COLLATION = { locale: 'en', strength: 1 };
+
 @Injectable()
 export class CustomerService {
   constructor(
@@ -42,7 +45,14 @@ export class CustomerService {
     const skip = (page - 1) * limit;
 
     const [events, total] = await Promise.all([
-      this.model.find(filters).sort({ name: 1 }).limit(filters.pageSize || limit).skip(skip).exec(),
+      this.model
+        .find(filters)
+        .collation(NAME_COLLATION)
+        // Names can repeat: _id keeps their order the same on every page.
+        .sort({ name: 1, _id: 1 })
+        .limit(filters.pageSize || limit)
+        .skip(skip)
+        .exec(),
       this.model.countDocuments(filters),
     ]);
 
