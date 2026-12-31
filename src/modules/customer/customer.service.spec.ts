@@ -11,6 +11,7 @@ describe('CustomerService', () => {
 
   beforeEach(async () => {
     query = {
+      collation: jest.fn().mockReturnThis(),
       sort: jest.fn().mockReturnThis(),
       skip: jest.fn().mockReturnThis(),
       limit: jest.fn().mockReturnThis(),
