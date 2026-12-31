@@ -1,0 +1,154 @@
+import { randomUUID } from 'crypto';
+import { INestApplication, ValidationPipe } from '@nestjs/common';
+import { APP_GUARD } from '@nestjs/core';
+import { getConnectionToken, MongooseModule } from '@nestjs/mongoose';
+import { Test } from '@nestjs/testing';
+import { MongoMemoryReplSet } from 'mongodb-memory-server';
+import { Connection, Types } from 'mongoose';
+import * as request from 'supertest';
+import { AllExceptionsFilter } from 'src/common/filters/all-exceptions.filter';
+import { RolesGuard } from 'src/common/guards/roles.guard';
+import { FactoryModule } from './factory.module';
+import { FactorySetupService } from './setup.service';
+
+jest.setTimeout(90_000);
+
+const quiet = { child: () => ({ warn: () => {}, error: () => {} }) } as any;
+
+/** Losses, on a real database. */
+describe('Factory losses', () => {
+  let mongo: MongoMemoryReplSet;
+  let app: INestApplication;
+  let db: Connection;
+  let role: string;
+  let workers: Record<'rami' | 'lara' | 'karim', string>;
+
+  beforeAll(async () => {
+    mongo = await MongoMemoryReplSet.create({ replSet: { count: 1, storageEngine: 'wiredTiger' } });
+    const module = await Test.createTestingModule({
+      imports: [MongooseModule.forRoot(mongo.getUri('test')), FactoryModule],
+      providers: [{ provide: APP_GUARD, useClass: RolesGuard }],
+    }).compile();
+    app = module.createNestApplication();
+    app.use((req: any, _res: any, next: () => void) => {
+      req.user = { _id: new Types.ObjectId(), role };
+      next();
+    });
+    app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));
+    app.useGlobalFilters(new AllExceptionsFilter(quiet));
+    db = module.get(getConnectionToken());
+    await Promise.all(Object.values(db.models).map((model) => model.init()));
+    await app.init();
+  });
+
+  afterAll(async () => {
+    await app?.close();
+    await mongo?.stop();
+  });
+
+  beforeEach(async () => {
+    role = 'manager';
+    await Promise.all(Object.values(db.models).map((model) => model.deleteMany({})));
+    await app.get(FactorySetupService).addMissing();
+    const add = async (name: string, sections: string[]) =>
+      (await post('/employees/add', { name, salary: 1, sections, phone: '' }).expect(201)).body._id;
+    workers = {
+      rami: await add('Rami', ['rolling', 'bench']),
+      lara: await add('Lara', ['engraving', 'polishing']),
+      karim: await add('Karim', ['setting']),
+    };
+  });
+
+  const post = (url: string, body: object) => request(app.getHttpServer()).post(url).send(body);
+  const get = (url: string) => request(app.getHttpServer()).get(url);
+  const place = (text: string) => {
+    const [section, name] = text.split('/');
+    return { section, ...(name && { employee: workers[name as keyof typeof workers] }) };
+  };
+  const body = (from: string, to: string, weight: number, more: object = {}) => ({
+    requestId: randomUUID(), from: place(from), to: place(to), line: 'wedding', karatGroup: '18K', weight, form: 'metal', ...more,
+  });
+  const move = async (...args: Parameters<typeof body>) => (await post('/factory/movements/add', body(...args)).expect(201)).body;
+  const rings = (count: number) => ({ form: 'rings', count });
+  const holds = async (query = '') =>
+    Object.fromEntries(
+      (await get(`/factory/balances${query}`).expect(200)).body.map((row: any) => [
+        [row.section, row.employee?.name].filter(Boolean).join('/'),
+        [row.weight, row.count],
+      ]),
+    );
+  const integrity = async () => {
+    role = 'admin';
+    return (await get('/factory/integrity').expect(200)).body;
+  };
+
+  const send = async (url: string, data: object, status = 201) => {
+    const response = await post(`/factory/${url}`, { requestId: randomUUID(), ...data });
+    if (response.status !== status) throw new Error(`${url}: ${response.status} ${JSON.stringify(response.body)}`);
+    return response.body;
+  };
+  const fails = async (code: string, url: string, data: object) => {
+    const response = await post(`/factory/${url}`, { requestId: randomUUID(), ...data });
+    expect({ status: response.status, code: response.body.code }).toEqual({ status: 422, code });
+  };
+  const metal = (weight: number, karatGroup = '24K', from = 'vault') => ({ from: place(from), karatGroup, weight, form: 'metal' });
+  const melt = (inputs: object[], alloy: number, output: object, more: object = {}) => ({
+    line: 'wedding', inputs, alloy, output: { to: place('vault'), karatGroup: '18K', karat: 750, color: 'yellow', ...output }, ...more,
+  });
+
+  describe('melting', () => {
+    it('makes 750 from 100 g of 995 and 32.67 g of alloy', async () => {
+      await move('receiving', 'vault', 100, { karatGroup: '24K', karat: 995 });
+      const saved = await send('melts/add', melt([metal(100)], 32.67, { weight: 132.5 }));
+      expect(saved).toMatchObject({
+        no: 1, weightIn: 100, alloy: 32.67, expectedKarat: 749.981, loss: 0.17, output: { weight: 132.5, karat: 750 }, reversedAt: null,
+      });
+      // 100 − 132.5 × 750 ÷ 995
+      expect(saved.lossPure).toBeCloseTo(0.126, 3);
+      expect(await holds()).toEqual({ vault: [132.5, 0] });
+      expect((await get('/factory/balances')).body[0]).toMatchObject({ karatGroup: '18K' });
+      expect(await integrity()).toEqual({ ok: true, differences: [] });
+    });
+
+    it('melts several inputs, saves once, and reverses as a whole', async () => {
+      await move('receiving', 'vault', 100, { karatGroup: '24K', karat: 995 });
+      await move('receiving', 'vault', 50);
+      await move('vault', 'melting', 20);
+      const data = { requestId: randomUUID(), ...melt([metal(60), metal(30, '18K'), metal(20, '18K', 'melting')], 19.6, { weight: 129 }) };
+      const first = await send('melts/add', data);
+      expect(await send('melts/add', data)).toEqual(first);
+      const after = (await get('/factory/balances')).body.map((row: any) => [row.section, row.karatGroup, row.weight]);
+      expect(after).toEqual(expect.arrayContaining([['vault', '24K', 40], ['vault', '18K', 129]]));
+
+      const movements = (await get('/factory/movements?kind=melt')).body.data;
+      expect(movements).toHaveLength(4);
+      await fails('FACTORY_PART_OF_MELT', `movements/${movements[0]._id}/reverse`, {});
+
+      const again = { requestId: randomUUID() };
+      expect(await send(`melts/${first._id}/reverse`, again)).toMatchObject({ reversedAt: expect.any(String) });
+      await send(`melts/${first._id}/reverse`, again);
+      await fails('FACTORY_ALREADY_REVERSED', `melts/${first._id}/reverse`, {});
+      const back = (await get('/factory/balances')).body.map((row: any) => [row.section, row.karatGroup, row.weight]);
+      expect(back).toEqual(expect.arrayContaining([['vault', '24K', 100], ['vault', '18K', 30], ['melting', '18K', 20]]));
+      expect(await integrity()).toEqual({ ok: true, differences: [] });
+    });
+
+    it('refuses what cannot be right, and saves nothing', async () => {
+      await move('receiving', 'vault', 100, { karatGroup: '24K', karat: 995 });
+      await fails('FACTORY_INSUFFICIENT_GOLD', 'melts/add', melt([metal(60), metal(60)], 0, { weight: 100 }));
+      await fails('FACTORY_REASON_REQUIRED', 'melts/add', melt([metal(100)], 10, { weight: 111, karat: 740 }));
+      await fails('FACTORY_REASON_REQUIRED', 'melts/add', melt([metal(100)], 40, { weight: 139 }));
+      await fails('FACTORY_ROUTE_NOT_ALLOWED', 'melts/add', melt([metal(1, '24K', 'finished')], 0, { weight: 1 }));
+      expect(await holds()).toEqual({ vault: [100, 0] });
+      expect((await get('/factory/melts')).body).toMatchObject({ total: 0 });
+      // The refused ones didn't use up a number.
+      expect(await send('melts/add', melt([metal(100)], 40, { weight: 139 }, { note: 'Tested again' }))).toMatchObject({ no: 1 });
+    });
+  });
+
+  it('lets a moderator look but not save', async () => {
+    role = 'moderator';
+    await get('/factory/melts').expect(200);
+    await post('/factory/melts/add', {}).expect(403);
+  });
+});

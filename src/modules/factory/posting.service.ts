@@ -27,6 +27,12 @@ export interface Posting {
   note?: string | null;
   date: Date;
   createdBy: Types.ObjectId | null;
+  meltId?: Types.ObjectId;
+}
+
+export interface Reversal extends Pick<Posting, 'requestId' | 'note' | 'createdBy'> {
+  /** The whole melt is being reversed, not only this movement. */
+  together?: boolean;
 }
 
 type Movement = HydratedDocument<GoldMovement>;
@@ -62,7 +68,7 @@ export class PostingService {
   /** Cancels a movement with an opposite one. Refused if the receiver doesn't have the gold any more. */
   async reverse(
     id: string,
-    { requestId, note, createdBy }: Pick<Posting, 'requestId' | 'note' | 'createdBy'>,
+    { requestId, note, createdBy, together = false }: Reversal,
     session?: ClientSession,
   ): Promise<Movement | null> {
     return this.inTransaction(session, async (current) => {
@@ -79,6 +85,7 @@ export class PostingService {
         throw new FactoryException('FACTORY_ALREADY_REVERSED', `Movement ${original.no} is already reversed`, { no: original.no });
       }
 
+      if (!together && original.meltId) throw new FactoryException('FACTORY_PART_OF_MELT', 'Reverse the whole melt instead');
 
       const { from, to, line, karatGroup, fineness, weightMg, pureMg, count, form, color, batchNo } = original;
       const sections = await this.sectionsOf([from, to], current);
@@ -99,6 +106,7 @@ export class PostingService {
           weightMg, pureMg, pureOutMg, pureInMg: original.pureOutMg,
           count, countOut: original.countIn, countIn: original.countOut,
           form, color, batchNo, date: new Date(), reversalOf: original._id,
+          meltId: original.meltId,
         }],
         { session: current },
       );
@@ -154,7 +162,7 @@ export class PostingService {
   }
 
   /** Runs in the given session, or in a transaction of its own. */
-  private async inTransaction<T>(session: ClientSession | undefined, work: (session: ClientSession) => Promise<T>): Promise<T> {
+  async inTransaction<T>(session: ClientSession | undefined, work: (session: ClientSession) => Promise<T>): Promise<T> {
     if (session) return work(session);
     const own = await this.connection.startSession();
     try {
@@ -164,15 +172,19 @@ export class PostingService {
     }
   }
 
+  private nextNo(session: ClientSession) {
+    return this.next('lastMovementNo', session);
+  }
+
   /** Takes the next number. It also makes two saves at the same time run one after the other. */
-  private async nextNo(session: ClientSession) {
+  async next(counter: 'lastMovementNo' | 'lastMeltNo', session: ClientSession) {
     const setting = await this.settings.findOneAndUpdate(
       { key: 'factory' },
-      { $inc: { lastMovementNo: 1 } },
+      { $inc: { [counter]: 1 } },
       { new: true, session },
     );
     if (!setting) throw new Error('The factory settings are missing. Restart the API to add them.');
-    return setting.lastMovementNo;
+    return setting[counter];
   }
 
   private async sectionsOf(holders: (GoldHolder | null)[], session: ClientSession) {

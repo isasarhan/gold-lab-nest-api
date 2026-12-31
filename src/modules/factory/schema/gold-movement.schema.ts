@@ -22,7 +22,7 @@ export class GoldMovement {
   @Prop({ type: String, enum: MovementKind, required: true })
   kind: MovementKind;
 
-  /** Null for an opening balance. */
+  /** Null for an opening balance, and for what comes out of a melt. */
   @Prop({ type: holder(), default: null })
   from: GoldHolder | null;
 
@@ -77,6 +77,10 @@ export class GoldMovement {
 
   @Prop({ type: Date, required: true })
   date: Date;
+
+  /** Set on the movements of a melt: those are only reversed together. */
+  @Prop({ type: Types.ObjectId, ref: 'Melt' })
+  meltId?: Types.ObjectId;
 
   /** The movement this one cancels. */
   @Prop({ type: Types.ObjectId, ref: 'GoldMovement' })

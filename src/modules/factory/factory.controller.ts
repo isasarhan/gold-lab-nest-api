@@ -6,7 +6,9 @@ import { RequestWithUser } from 'src/common/types/request-with-user';
 import { Role } from '../user/schema/user.schema';
 import { BalanceReportService } from './balance-report.service';
 import { CreateMovementDto, CreateOpeningDto, ReverseMovementDto } from './dto/create-movement.dto';
-import { GetBalancesFilterDto, GetContentsDto, GetMovementsFilterDto } from './dto/getAll.dto';
+import { GetBalancesFilterDto, GetContentsDto, GetMovementsFilterDto, GetRecordsFilterDto } from './dto/getAll.dto';
+import { CreateMeltDto } from './dto/melt.dto';
+import { MeltService } from './melt.service';
 import { MovementService } from './movement.service';
 import { FactoryLine } from './schema/factory-line.schema';
 import { FactorySection } from './schema/factory-section.schema';
@@ -21,6 +23,7 @@ export class FactoryController {
     @InjectModel(FactorySection.name) private readonly sections: Model<FactorySection>,
     @InjectModel(FactorySetting.name) private readonly settings: Model<FactorySetting>,
     private readonly movements: MovementService,
+    private readonly melts: MeltService,
     private readonly balances: BalanceReportService,
   ) {}
 
@@ -64,6 +67,23 @@ export class FactoryController {
   @Roles(Role.Admin, Role.Manager)
   reverse(@Param('id') id: string, @Body() dto: ReverseMovementDto, @Req() request: RequestWithUser) {
     return this.movements.reverse(id, dto, userId(request));
+  }
+
+  @Get('melts')
+  findMelts(@Query() args: GetRecordsFilterDto) {
+    return this.melts.findAll(args);
+  }
+
+  @Post('melts/add')
+  @Roles(Role.Admin, Role.Manager)
+  melt(@Body() dto: CreateMeltDto, @Req() request: RequestWithUser) {
+    return this.melts.create(dto, userId(request));
+  }
+
+  @Post('melts/:id/reverse')
+  @Roles(Role.Admin, Role.Manager)
+  reverseMelt(@Param('id') id: string, @Body() dto: ReverseMovementDto, @Req() request: RequestWithUser) {
+    return this.melts.reverse(id, dto, userId(request));
   }
 
   @Post('opening')

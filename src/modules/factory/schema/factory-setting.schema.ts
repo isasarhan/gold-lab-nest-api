@@ -26,6 +26,9 @@ export class FactorySetting {
   /** Number of the last movement. Every posting changes it, so postings run one after the other. */
   @Prop({ default: 0 })
   lastMovementNo: number;
+
+  @Prop({ default: 0 })
+  lastMeltNo: number;
 }
 
 export const FactorySettingSchema = SchemaFactory.createForClass(FactorySetting);

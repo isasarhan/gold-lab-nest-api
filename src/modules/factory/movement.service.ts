@@ -162,5 +162,6 @@ const toView = (movement: PopulatedMovement) => {
     pure: toGrams(movement.pureMg),
     reversalOf: movement.reversalOf ?? null,
     reversedBy: movement.reversedBy ?? null,
+    meltId: movement.meltId ?? null,
   };
 };

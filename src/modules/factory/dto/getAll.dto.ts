@@ -1,3 +1,4 @@
+import { PickType } from '@nestjs/mapped-types';
 import { Type } from 'class-transformer';
 import { IsDate, IsEnum, IsMongoId, IsNotEmpty, IsOptional, IsString } from 'class-validator';
 import { Pagination } from 'src/common/types/filter';
@@ -55,3 +56,6 @@ export class GetContentsDto {
   @IsNotEmpty()
   section: string;
 }
+
+/** Melts. */
+export class GetRecordsFilterDto extends PickType(GetMovementsFilterDto, ['page', 'pageSize', 'startDate', 'endDate', 'line']) {}

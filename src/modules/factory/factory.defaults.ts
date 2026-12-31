@@ -60,4 +60,5 @@ export const DEFAULT_SETTINGS = {
   forms: Object.values(GoldForm) as string[],
   goLiveDate: null,
   lastMovementNo: 0,
+  lastMeltNo: 0,
 };
