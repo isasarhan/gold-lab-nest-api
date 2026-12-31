@@ -3,6 +3,7 @@ import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import { IFilter } from 'src/common/types/filter';
 import { NEWEST_FIRST } from 'src/common/utils/sort';
+import { escapeRegex } from 'src/utils/escape-regex';
 import { EmployeeService } from '../employee/employee.service';
 import { CreateSalaryPaymentDto } from './dto/create.dto';
 import { GetSalaryPaymentsFilterDto } from './dto/getAll.dto';
@@ -21,11 +22,13 @@ export class SalaryPaymentService {
     return this.model.create({ ...rest, date: new Date(date), employee: { _id, name, salary } });
   }
 
-  filter({ startDate, endDate, employee }: GetSalaryPaymentsFilterDto): IFilter {
+  filter({ startDate, endDate, employee, searchTerm }: GetSalaryPaymentsFilterDto): IFilter {
+    const search = searchTerm?.trim() && { $regex: escapeRegex(searchTerm.trim()), $options: 'i' };
     return {
       // Payments are stored at midnight UTC, so $lte includes the end day.
       date: { $gte: new Date(startDate), $lte: new Date(endDate) },
       ...(employee && { 'employee._id': new Types.ObjectId(employee) }),
+      ...(search && { $or: [{ 'employee.name': search }, { description: search }] }),
     };
   }
 

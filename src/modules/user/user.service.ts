@@ -49,6 +49,7 @@ export class UserService {
             ...args.email && { email: args.email },
             ...args.searchTerm && {
                 $or: [
+                    { username: { $regex: escapeRegex(args.searchTerm), $options: 'i' } },
                     { name: { $regex: escapeRegex(args.searchTerm), $options: 'i' } },
                     { phone: { $regex: escapeRegex(args.searchTerm), $options: 'i' } },
                     { email: { $regex: escapeRegex(args.searchTerm), $options: 'i' } },

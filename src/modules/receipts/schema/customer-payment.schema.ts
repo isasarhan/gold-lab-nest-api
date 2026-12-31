@@ -32,3 +32,6 @@ export class Payment {
 
 export const PaymentSchema =
   SchemaFactory.createForClass(Payment);
+
+// The list of every customer is sorted this way.
+PaymentSchema.index({ date: -1, createdAt: -1, _id: -1 });

@@ -79,19 +79,17 @@ export class CustomerPaymentService {
   async findAll(filters: IFilter, page: number = 1, limit: number = 20) {
     const finalLimit = filters.pageSize || limit;
 
-    if (!filters.customer) {
-      return {
-        data: [],
-        total: 0,
-        page: 1,
-        pages: 0,
-      };
-    }
-
     const skip = (page - 1) * finalLimit;
 
     const [receipts, total] = await Promise.all([
-      this.model.find(filters).sort(NEWEST_FIRST).skip(skip).limit(finalLimit).exec(),
+      this.model
+        .find(filters)
+        // Many records share a day: _id keeps their order the same on every page.
+        .sort({ ...NEWEST_FIRST, _id: -1 })
+        .skip(skip)
+        .limit(finalLimit)
+        .populate('customer')
+        .exec(),
       this.model.countDocuments(filters),
     ]);
 
