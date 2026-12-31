@@ -20,7 +20,7 @@ export interface Setup {
   settings: FactorySetting;
 }
 
-/** The checks shared by handovers and melting. */
+/** The checks shared by handovers, melting and closing counts. */
 @Injectable()
 export class FactoryRulesService {
   constructor(

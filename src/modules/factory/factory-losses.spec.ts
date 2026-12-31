@@ -15,7 +15,7 @@ jest.setTimeout(90_000);
 
 const quiet = { child: () => ({ warn: () => {}, error: () => {} }) } as any;
 
-/** Losses, on a real database. */
+/** Losses: melting, closing counts and broken pieces, on a real database. */
 describe('Factory losses', () => {
   let mongo: MongoMemoryReplSet;
   let app: INestApplication;
@@ -91,10 +91,28 @@ describe('Factory losses', () => {
     const response = await post(`/factory/${url}`, { requestId: randomUUID(), ...data });
     expect({ status: response.status, code: response.body.code }).toEqual({ status: 422, code });
   };
+  const amount = (weight: number, count = 0) => ({ weight, count });
+  const closing = (holder: string, expected: object, weighed: object, more: object = {}) => ({
+    holder: place(holder), lines: [{ karatGroup: '18K', expected, weighed }], ...more,
+  });
   const metal = (weight: number, karatGroup = '24K', from = 'vault') => ({ from: place(from), karatGroup, weight, form: 'metal' });
   const melt = (inputs: object[], alloy: number, output: object, more: object = {}) => ({
     line: 'wedding', inputs, alloy, output: { to: place('vault'), karatGroup: '18K', karat: 750, color: 'yellow', ...output }, ...more,
   });
+
+  /** The example in the plan: 100 rings, solder and stones in, 1 g missing at the end. */
+  const settingDay = async () => {
+    await move('receiving', 'vault', 515);
+    await move('vault', 'rolling/rami', 500);
+    await move('rolling/rami', 'bench/rami', 500);
+    await move('bench/rami', 'engraving/lara', 500, rings(100));
+    await move('engraving/lara', 'setting/karim', 500, rings(100));
+    await move('vault', 'setting/karim', 10, { form: 'solder' });
+    await move('vault', 'setting/karim', 5, { form: 'stones' });
+    await move('setting/karim', 'polishing/lara', 506, rings(100));
+    await move('setting/karim', 'vault', 3, { form: 'solder' });
+    return move('setting/karim', 'vault', 5, { form: 'filings' });
+  };
 
   describe('melting', () => {
     it('makes 750 from 100 g of 995 and 32.67 g of alloy', async () => {
@@ -146,9 +164,91 @@ describe('Factory losses', () => {
     });
   });
 
+  describe('closing count', () => {
+    it('finds exactly 1 g for the setting example', async () => {
+      await settingDay();
+      const saved = await send('closings/add', closing('setting/karim', amount(1), amount(0)));
+      expect(saved).toMatchObject({ no: 1, section: 'setting', employee: { name: 'Karim' }, lines: [{ loss: 1, lossPure: 0.754 }] });
+      expect(await holds()).not.toHaveProperty('setting/Karim');
+      expect((await get('/factory/closings/latest')).body).toMatchObject([{ section: 'setting', employee: workers.karim }]);
+      expect(await integrity()).toEqual({ ok: true, differences: [] });
+    });
+
+    it('sets a new starting point that earlier entries cannot change', async () => {
+      const last = await settingDay();
+      const saved = await send('closings/add', closing('setting/karim', amount(1), amount(0)));
+      const yesterday = new Date(Date.now() - 86_400_000).toISOString();
+      await fails('FACTORY_BEFORE_CLOSING', 'movements/add', body('vault', 'setting/karim', 1, { date: yesterday }));
+      await fails('FACTORY_CLOSED', `movements/${last._id}/reverse`, {});
+      await move('vault', 'setting/karim', 2);
+
+      const loss = (await get('/factory/movements?kind=loss')).body.data[0];
+      await fails('FACTORY_PART_OF_CLOSING', `movements/${loss._id}/reverse`, {});
+      await send(`closings/${saved._id}/reverse`, {});
+      expect((await holds())['setting/Karim']).toEqual([3, 0]);
+      // Open again.
+      await send(`movements/${last._id}/reverse`, {});
+      expect((await holds())['setting/Karim']).toEqual([8, 0]);
+      expect(await integrity()).toEqual({ ok: true, differences: [] });
+    });
+
+    it('is refused if the balance changed while weighing, or a karat was left out', async () => {
+      await settingDay();
+      await move('vault', 'setting/karim', 2);
+      await fails('FACTORY_CLOSING_STALE', 'closings/add', closing('setting/karim', amount(1), amount(0)));
+      await move('receiving', 'vault', 5, { karatGroup: '21K' });
+      await move('vault', 'setting/karim', 5, { karatGroup: '21K' });
+      await fails('FACTORY_CLOSING_STALE', 'closings/add', closing('setting/karim', amount(3), amount(3)));
+      await fails('FACTORY_NOTHING_TO_CLOSE', 'closings/add', closing('customer', amount(0), amount(0)));
+    });
+
+    it('asks for a reason for a gain or missing pieces, and only undoes the last count', async () => {
+      await settingDay();
+      const polishing = (weight: number, count: number, more?: object) =>
+        closing('polishing/lara', amount(506, 100), amount(weight, count), more);
+      await fails('FACTORY_REASON_REQUIRED', 'closings/add', polishing(505, 99));
+      await fails('FACTORY_REASON_REQUIRED', 'closings/add', polishing(507, 100));
+      const first = await send('closings/add', polishing(507, 99, { reason: 'Lost one, dust from another batch' }));
+      expect(first.lines[0]).toMatchObject({ loss: -1, weighed: { weight: 507, count: 99 } });
+      const second = await send('closings/add', closing('polishing/lara', amount(507, 99), amount(507, 99)));
+      await fails('FACTORY_NOT_LATEST_CLOSING', `closings/${first._id}/reverse`, {});
+      await send(`closings/${second._id}/reverse`, {});
+      await send(`closings/${first._id}/reverse`, {});
+      expect((await holds())['polishing/Lara']).toEqual([506, 100]);
+      expect(await integrity()).toEqual({ ok: true, differences: [] });
+    });
+
+    it('lets only one of two counts at the same time through', async () => {
+      await settingDay();
+      const count = () => post('/factory/closings/add', { requestId: randomUUID(), ...closing('setting/karim', amount(1), amount(0.5)) });
+      const statuses = (await Promise.all([count(), count()])).map(({ status }) => status).sort();
+      expect(statuses).toEqual([201, 422]);
+      expect((await holds())['setting/Karim']).toEqual([0.5, 0]);
+    });
+  });
+
+  it('takes broken pieces out of the count and keeps their weight', async () => {
+    await settingDay();
+    const broken = (count: number, more: object = {}) => ({
+      holder: place('polishing/lara'), line: 'wedding', karatGroup: '18K', form: 'rings', count, reason: 'Cracked', ...more,
+    });
+    await fails('FACTORY_INSUFFICIENT_COUNT', 'movements/broken', broken(101));
+    await post('/factory/movements/broken', { requestId: randomUUID(), ...broken(2, { reason: '' }) }).expect(400);
+    await send('movements/broken', broken(2));
+    expect((await holds())['polishing/Lara']).toEqual([506, 98]);
+    const [saved] = (await get('/factory/movements')).body.data;
+    expect(saved).toMatchObject({ kind: 'count-adjust', weight: 0, count: 2, note: 'Cracked' });
+    await send(`movements/${saved._id}/reverse`, {});
+    expect((await holds())['polishing/Lara']).toEqual([506, 100]);
+    expect(await integrity()).toEqual({ ok: true, differences: [] });
+  });
+
   it('lets a moderator look but not save', async () => {
     role = 'moderator';
     await get('/factory/melts').expect(200);
+    await get('/factory/closings').expect(200);
     await post('/factory/melts/add', {}).expect(403);
+    await post('/factory/closings/add', {}).expect(403);
+    await post('/factory/movements/broken', {}).expect(403);
   });
 });

@@ -61,4 +61,5 @@ export const DEFAULT_SETTINGS = {
   goLiveDate: null,
   lastMovementNo: 0,
   lastMeltNo: 0,
+  lastClosingNo: 0,
 };

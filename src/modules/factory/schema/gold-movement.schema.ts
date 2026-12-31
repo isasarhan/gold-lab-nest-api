@@ -39,7 +39,8 @@ export class GoldMovement {
   @Prop({ required: true })
   fineness: number;
 
-  @Prop({ required: true, min: 1 })
+  /** 0 when only the count changes, for broken or missing pieces. */
+  @Prop({ required: true, min: 0 })
   weightMg: number;
 
   /** Pure gold in 995. */
@@ -78,9 +79,12 @@ export class GoldMovement {
   @Prop({ type: Date, required: true })
   date: Date;
 
-  /** Set on the movements of a melt: those are only reversed together. */
+  /** Set on the movements of a melt or a closing count: those are only reversed together. */
   @Prop({ type: Types.ObjectId, ref: 'Melt' })
   meltId?: Types.ObjectId;
+
+  @Prop({ type: Types.ObjectId, ref: 'Closing' })
+  closingId?: Types.ObjectId;
 
   /** The movement this one cancels. */
   @Prop({ type: Types.ObjectId, ref: 'GoldMovement' })

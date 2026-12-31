@@ -57,5 +57,7 @@ export class GetContentsDto {
   section: string;
 }
 
-/** Melts. */
-export class GetRecordsFilterDto extends PickType(GetMovementsFilterDto, ['page', 'pageSize', 'startDate', 'endDate', 'line']) {}
+/** Melts and closing counts. */
+export class GetRecordsFilterDto extends PickType(GetMovementsFilterDto, [
+  'page', 'pageSize', 'startDate', 'endDate', 'line', 'section', 'employee',
+]) {}

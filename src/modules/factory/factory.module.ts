@@ -3,11 +3,13 @@ import { MongooseModule } from '@nestjs/mongoose';
 import { EmployeeModule } from '../employee/employee.module';
 import { User, UserSchema } from '../user/schema/user.schema';
 import { BalanceReportService } from './balance-report.service';
+import { ClosingService } from './closing.service';
 import { FactoryController } from './factory.controller';
 import { MeltService } from './melt.service';
 import { MovementService } from './movement.service';
 import { PostingService } from './posting.service';
 import { FactoryRulesService } from './rules.service';
+import { Closing, ClosingSchema } from './schema/closing.schema';
 import { FactoryLine, FactoryLineSchema } from './schema/factory-line.schema';
 import { FactorySection, FactorySectionSchema } from './schema/factory-section.schema';
 import { FactorySetting, FactorySettingSchema } from './schema/factory-setting.schema';
@@ -20,6 +22,7 @@ import { FactorySetupService } from './setup.service';
   imports: [
     EmployeeModule,
     MongooseModule.forFeature([
+      { name: Closing.name, schema: ClosingSchema },
       { name: Melt.name, schema: MeltSchema },
       { name: FactoryLine.name, schema: FactoryLineSchema },
       { name: FactorySection.name, schema: FactorySectionSchema },
@@ -31,7 +34,7 @@ import { FactorySetupService } from './setup.service';
     ]),
   ],
   controllers: [FactoryController],
-  providers: [PostingService, FactoryRulesService, MovementService, MeltService, BalanceReportService, FactorySetupService],
+  providers: [PostingService, FactoryRulesService, MovementService, MeltService, ClosingService, BalanceReportService, FactorySetupService],
   exports: [MovementService],
 })
 export class FactoryModule {}
