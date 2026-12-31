@@ -29,6 +29,9 @@ export class FactorySetting {
 
   @Prop({ default: 0 })
   lastMeltNo: number;
+
+  @Prop({ default: 0 })
+  lastClosingNo: number;
 }
 
 export const FactorySettingSchema = SchemaFactory.createForClass(FactorySetting);

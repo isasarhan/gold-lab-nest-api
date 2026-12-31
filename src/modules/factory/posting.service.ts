@@ -5,6 +5,7 @@ import { Karat } from 'src/modules/order/schema/order.schema';
 import { averageFineness, pureMg as pureOf, toGrams } from 'src/utils/factory-gold';
 import { CountMode, MovementKind, OUTSIDE_KINDS } from './factory.constants';
 import { FactoryException } from './factory.exception';
+import { Closing } from './schema/closing.schema';
 import { FactorySection } from './schema/factory-section.schema';
 import { FactorySetting } from './schema/factory-setting.schema';
 import { GoldBalance } from './schema/gold-balance.schema';
@@ -27,11 +28,14 @@ export interface Posting {
   note?: string | null;
   date: Date;
   createdBy: Types.ObjectId | null;
+  /** The giver must have all of `count`, even where pieces are normally made (broken and missing pieces). */
+  exactCount?: boolean;
   meltId?: Types.ObjectId;
+  closingId?: Types.ObjectId;
 }
 
 export interface Reversal extends Pick<Posting, 'requestId' | 'note' | 'createdBy'> {
-  /** The whole melt is being reversed, not only this movement. */
+  /** The whole melt or closing count is being reversed, not only this movement. */
   together?: boolean;
 }
 
@@ -54,6 +58,7 @@ export class PostingService {
     @InjectModel(GoldBalance.name) private readonly balances: Model<GoldBalance>,
     @InjectModel(FactorySection.name) private readonly sections: Model<FactorySection>,
     @InjectModel(FactorySetting.name) private readonly settings: Model<FactorySetting>,
+    @InjectModel(Closing.name) private readonly closings: Model<Closing>,
   ) {}
 
   /** Saves all of them or none. Pass a session to make them part of a larger transaction. */
@@ -86,6 +91,10 @@ export class PostingService {
       }
 
       if (!together && original.meltId) throw new FactoryException('FACTORY_PART_OF_MELT', 'Reverse the whole melt instead');
+      if (!together && original.closingId) {
+        throw new FactoryException('FACTORY_PART_OF_CLOSING', 'Reverse the closing count instead');
+      }
+      for (const holder of [original.from, original.to]) if (holder) await this.requireNotCounted(holder, original.no, current);
 
       const { from, to, line, karatGroup, fineness, weightMg, pureMg, count, form, color, batchNo } = original;
       const sections = await this.sectionsOf([from, to], current);
@@ -106,7 +115,7 @@ export class PostingService {
           weightMg, pureMg, pureOutMg, pureInMg: original.pureOutMg,
           count, countOut: original.countIn, countIn: original.countOut,
           form, color, batchNo, date: new Date(), reversalOf: original._id,
-          meltId: original.meltId,
+          meltId: original.meltId, closingId: original.closingId,
         }],
         { session: current },
       );
@@ -115,7 +124,7 @@ export class PostingService {
     });
   }
 
-  private async postOne(posting: Posting, session: ClientSession): Promise<Movement> {
+  private async postOne({ exactCount, ...posting }: Posting, session: ClientSession): Promise<Movement> {
     const existing = await this.movements.findOne({ requestId: posting.requestId }).session(session);
     if (existing) return existing;
     // Before reading any balance: of two postings at the same time, one fails here and starts again,
@@ -123,6 +132,7 @@ export class PostingService {
     const no = await this.nextNo(session);
 
     const { from, to, karatGroup, weightMg } = posting;
+    for (const holder of [from, to]) if (holder) await this.requireAfterClosing(holder, posting.date, session);
     const count = posting.count ?? 0;
     const sections = await this.sectionsOf([from, to], session);
     const giver = from && sections.get(from.section);
@@ -135,7 +145,7 @@ export class PostingService {
     if (from && giver && holdsGold(giver)) {
       const held = await this.held(from, karatGroup, session);
       // Pieces made here have no count yet. Pieces that came back for rework are used up first.
-      countOut = giver.countMode === CountMode.Origin ? Math.min(held.count, count) : count;
+      countOut = giver.countMode === CountMode.Origin && !exactCount ? Math.min(held.count, count) : count;
       this.requireGold(from, karatGroup, held, weightMg, countOut);
       // The last gram takes all the pure gold, so rounding never leaves any behind.
       pureOutMg = weightMg === held.weightMg ? held.pureMg : Math.round((held.pureMg * weightMg) / held.weightMg);
@@ -172,12 +182,29 @@ export class PostingService {
     }
   }
 
+  /** The closing count sets a new starting point, so nothing can be dated before it. */
+  private async requireAfterClosing({ section, employee }: GoldHolder, date: Date, session: ClientSession) {
+    const later = await this.closings.exists({ section, employee, reversedAt: null, date: { $gt: date } }).session(session);
+    if (later) {
+      throw new FactoryException('FACTORY_BEFORE_CLOSING', `${section} was counted after this date`, { section });
+    }
+  }
+
+  private async requireNotCounted({ section, employee }: GoldHolder, no: number, session: ClientSession) {
+    const counted = await this.closings
+      .exists({ section, employee, reversedAt: null, lastMovementNo: { $gte: no } })
+      .session(session);
+    if (counted) {
+      throw new FactoryException('FACTORY_CLOSED', `${section} was counted after this entry. Reverse the count first.`, { section });
+    }
+  }
+
   private nextNo(session: ClientSession) {
     return this.next('lastMovementNo', session);
   }
 
   /** Takes the next number. It also makes two saves at the same time run one after the other. */
-  async next(counter: 'lastMovementNo' | 'lastMeltNo', session: ClientSession) {
+  async next(counter: 'lastMovementNo' | 'lastMeltNo' | 'lastClosingNo', session: ClientSession) {
     const setting = await this.settings.findOneAndUpdate(
       { key: 'factory' },
       { $inc: { [counter]: 1 } },
@@ -227,7 +254,7 @@ export class PostingService {
       ...(by.pureMg < 0 && { pureMg: { $gte: -by.pureMg } }),
       ...(by.count < 0 && { count: { $gte: -by.count } }),
     };
-    const taking = by.weightMg < 0;
+    const taking = by.weightMg < 0 || by.count < 0;
     const { matchedCount, upsertedCount } = await this.balances.updateOne(
       { ...key, ...enough },
       { $inc: by },

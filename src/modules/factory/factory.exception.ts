@@ -21,7 +21,13 @@ export type FactoryErrorCode =
   | 'FACTORY_CANNOT_REVERSE'
   | 'FACTORY_ALREADY_LIVE'
   | 'FACTORY_REASON_REQUIRED'
-  | 'FACTORY_PART_OF_MELT';
+  | 'FACTORY_BEFORE_CLOSING'
+  | 'FACTORY_CLOSED'
+  | 'FACTORY_CLOSING_STALE'
+  | 'FACTORY_NOTHING_TO_CLOSE'
+  | 'FACTORY_NOT_LATEST_CLOSING'
+  | 'FACTORY_PART_OF_MELT'
+  | 'FACTORY_PART_OF_CLOSING';
 
 /** `code` and `params` let the web app show the error in Arabic; `message` is for logs and other clients. */
 export class FactoryException extends HttpException {

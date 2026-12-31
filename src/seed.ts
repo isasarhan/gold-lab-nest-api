@@ -103,7 +103,7 @@ const ExpenseSchema = new mongoose.Schema({
 async function seedFactory(workers: Record<'rami' | 'lara' | 'karim', string>) {
   console.log('Seeding factory gold...');
   const { db } = mongoose.connection;
-  for (const name of ['goldmovements', 'goldbalances', 'melts', 'factorylines', 'factorysections', 'factorysettings']) {
+  for (const name of ['goldmovements', 'goldbalances', 'melts', 'closings', 'factorylines', 'factorysections', 'factorysettings']) {
     await db!.collection(name).deleteMany({});
   }
 

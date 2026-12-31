@@ -163,5 +163,6 @@ const toView = (movement: PopulatedMovement) => {
     reversalOf: movement.reversalOf ?? null,
     reversedBy: movement.reversedBy ?? null,
     meltId: movement.meltId ?? null,
+    closingId: movement.closingId ?? null,
   };
 };
