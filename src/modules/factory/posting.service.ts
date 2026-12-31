@@ -32,6 +32,7 @@ export interface Posting {
   exactCount?: boolean;
   meltId?: Types.ObjectId;
   closingId?: Types.ObjectId;
+  recoveredFrom?: string;
 }
 
 export interface Reversal extends Pick<Posting, 'requestId' | 'note' | 'createdBy'> {
@@ -115,7 +116,7 @@ export class PostingService {
           weightMg, pureMg, pureOutMg, pureInMg: original.pureOutMg,
           count, countOut: original.countIn, countIn: original.countOut,
           form, color, batchNo, date: new Date(), reversalOf: original._id,
-          meltId: original.meltId, closingId: original.closingId,
+          meltId: original.meltId, closingId: original.closingId, recoveredFrom: original.recoveredFrom,
         }],
         { session: current },
       );

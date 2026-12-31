@@ -5,6 +5,7 @@ import { User, UserSchema } from '../user/schema/user.schema';
 import { BalanceReportService } from './balance-report.service';
 import { ClosingService } from './closing.service';
 import { FactoryController } from './factory.controller';
+import { LossReportService } from './loss-report.service';
 import { MeltService } from './melt.service';
 import { MovementService } from './movement.service';
 import { PostingService } from './posting.service';
@@ -34,7 +35,7 @@ import { FactorySetupService } from './setup.service';
     ]),
   ],
   controllers: [FactoryController],
-  providers: [PostingService, FactoryRulesService, MovementService, MeltService, ClosingService, BalanceReportService, FactorySetupService],
+  providers: [PostingService, FactoryRulesService, MovementService, MeltService, ClosingService, BalanceReportService, LossReportService, FactorySetupService],
   exports: [MovementService],
 })
 export class FactoryModule {}

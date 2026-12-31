@@ -61,3 +61,5 @@ export class GetContentsDto {
 export class GetRecordsFilterDto extends PickType(GetMovementsFilterDto, [
   'page', 'pageSize', 'startDate', 'endDate', 'line', 'section', 'employee',
 ]) {}
+
+export class GetLossesDto extends PickType(GetMovementsFilterDto, ['startDate', 'endDate', 'line']) {}

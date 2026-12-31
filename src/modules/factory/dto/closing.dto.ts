@@ -80,3 +80,11 @@ export class CreateBrokenDto extends PickType(CreateMovementDto, ['requestId', '
   @MaxLength(500)
   reason: string;
 }
+
+export class CreateRecoveryDto extends PickType(CreateMovementDto, ['requestId', 'date', 'line', 'weight', 'karatGroup', 'karat', 'note']) {
+  /** The section the dust came from. */
+  @IsString()
+  @IsNotEmpty()
+  section: string;
+}
+

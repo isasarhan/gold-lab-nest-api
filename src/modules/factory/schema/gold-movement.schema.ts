@@ -86,6 +86,10 @@ export class GoldMovement {
   @Prop({ type: Types.ObjectId, ref: 'Closing' })
   closingId?: Types.ObjectId;
 
+  /** For gold recovered from dust: the section whose loss it reduces. */
+  @Prop()
+  recoveredFrom?: string;
+
   /** The movement this one cancels. */
   @Prop({ type: Types.ObjectId, ref: 'GoldMovement' })
   reversalOf?: Types.ObjectId;

@@ -15,7 +15,7 @@ jest.setTimeout(90_000);
 
 const quiet = { child: () => ({ warn: () => {}, error: () => {} }) } as any;
 
-/** Losses: melting, closing counts and broken pieces, on a real database. */
+/** Losses: melting, closing counts, broken pieces, recovery and the report, on a real database. */
 describe('Factory losses', () => {
   let mongo: MongoMemoryReplSet;
   let app: INestApplication;
@@ -241,6 +241,50 @@ describe('Factory losses', () => {
     await send(`movements/${saved._id}/reverse`, {});
     expect((await holds())['polishing/Lara']).toEqual([506, 100]);
     expect(await integrity()).toEqual({ ok: true, differences: [] });
+  });
+
+  describe('report', () => {
+    const report = async (query = '') => (await get(`/factory/reports/losses${query}`).expect(200)).body;
+
+    it('shows the loss of each worker, what was recovered, and what is over the limit', async () => {
+      await settingDay();
+      await send('closings/add', closing('setting/karim', amount(1), amount(0)));
+      await send('movements/broken', {
+        holder: place('polishing/lara'), line: 'wedding', karatGroup: '18K', form: 'rings', count: 2, reason: 'Cracked',
+      });
+      await move('receiving', 'vault', 100, { karatGroup: '24K', karat: 995 });
+      await send('melts/add', melt([metal(100)], 32.67, { weight: 132.5 }, { employee: undefined }));
+      const recovered = await send('recoveries/add', { section: 'setting', line: 'wedding', weight: 0.4, karat: 995 });
+      expect(recovered).toMatchObject({ kind: 'recovery', recoveredFrom: 'setting', karatGroup: '24K' });
+
+      const all = await report();
+      const setting = all.sections.find(({ section }: any) => section === 'setting');
+      // 1 g lost out of the 515 g received.
+      expect(setting).toMatchObject({
+        received: { weight: 515 }, loss: { weight: 1, pure: 0.754 }, recovered: { pure: 0.4 }, net: 0.354, lossPct: 0.194,
+        allowedLossPct: null, overLimit: false,
+      });
+      expect(all.sections.find(({ section }: any) => section === 'melting')).toMatchObject({ received: { weight: 100 }, loss: { weight: 0.17 } });
+      expect(all.sections.find(({ section }: any) => section === 'polishing')).toMatchObject({ count: 2, loss: { weight: 0 } });
+      expect(all.sections.map(({ section }: any) => section)).not.toContain('vault');
+      expect(all.holders.find(({ employee }: any) => employee?.name === 'Karim')).toMatchObject({ line: 'wedding', loss: { weight: 1 } });
+      expect(all.total.loss.weight).toBeCloseTo(1.17, 3);
+      expect(all.lines).toMatchObject([{ line: 'wedding' }]);
+      expect(await report('?line=laser')).toMatchObject({ sections: [], total: { net: 0 } });
+      expect(await integrity()).toEqual({ ok: true, differences: [] });
+
+      await db.model('FactorySection').updateOne({ code: 'setting' }, { allowedLossPct: 0.1 });
+      expect((await report()).sections.find(({ section }: any) => section === 'setting').overLimit).toBe(true);
+    });
+
+    it('leaves out what was reversed', async () => {
+      await settingDay();
+      const saved = await send('closings/add', closing('setting/karim', amount(1), amount(0)));
+      await send(`closings/${saved._id}/reverse`, {});
+      const dust = await send('recoveries/add', { section: 'setting', line: 'wedding', weight: 0.4, karat: 995 });
+      await send(`movements/${dust._id}/reverse`, {});
+      expect((await report()).total).toMatchObject({ loss: { weight: 0 }, recovered: { weight: 0 }, net: 0, count: 0 });
+    });
   });
 
   it('lets a moderator look but not save', async () => {
