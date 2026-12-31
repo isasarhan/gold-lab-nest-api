@@ -30,8 +30,12 @@ export class AuthMiddleware implements NestMiddleware {
         }
 
         const user = await this.usersService.findById(decoded?.userId)
+        // Checked on every request, so deleting a user or removing their approval ends their access at once.
+        if (!user?.isApproved)
+            throw new UnauthorizedException('Account not found or not approved')
+
         req.user = user
-        if (user) setContext({ userId: user._id.toString(), userRole: user.role })
+        setContext({ userId: user._id.toString(), userRole: user.role })
         next()
     }
 
