@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Post, Query, Req } from '@nestjs/common';
+import { Body, Controller, Get, Param, Patch, Post, Query, Req } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import { Roles } from 'src/common/decorators/roles.decorator';
@@ -10,12 +10,12 @@ import { CreateBrokenDto, CreateClosingDto, CreateRecoveryDto } from './dto/clos
 import { CreateMovementDto, CreateOpeningDto, ReverseMovementDto } from './dto/create-movement.dto';
 import { GetBalancesFilterDto, GetContentsDto, GetLossesDto, GetMovementsFilterDto, GetRecordsFilterDto } from './dto/getAll.dto';
 import { CreateMeltDto } from './dto/melt.dto';
+import { CreateSectionDto, UpdateSectionDto, UpdateSettingsDto } from './dto/settings.dto';
 import { LossReportService } from './loss-report.service';
 import { MeltService } from './melt.service';
 import { MovementService } from './movement.service';
 import { FactoryLine } from './schema/factory-line.schema';
-import { FactorySection } from './schema/factory-section.schema';
-import { FactorySetting } from './schema/factory-setting.schema';
+import { FactorySettingsService } from './settings.service';
 
 /** Reading is for admins, managers (the accountant) and moderators. A method's own @Roles replaces this one. */
 @Controller('factory')
@@ -23,8 +23,7 @@ import { FactorySetting } from './schema/factory-setting.schema';
 export class FactoryController {
   constructor(
     @InjectModel(FactoryLine.name) private readonly lines: Model<FactoryLine>,
-    @InjectModel(FactorySection.name) private readonly sections: Model<FactorySection>,
-    @InjectModel(FactorySetting.name) private readonly settings: Model<FactorySetting>,
+    private readonly setup: FactorySettingsService,
     private readonly movements: MovementService,
     private readonly melts: MeltService,
     private readonly closings: ClosingService,
@@ -38,13 +37,31 @@ export class FactoryController {
   }
 
   @Get('sections')
-  findSections() {
-    return this.sections.find({ active: true }).sort({ order: 1 });
+  findSections(@Query('all') all?: string) {
+    return this.setup.findSections(all === 'true');
   }
 
   @Get('settings')
   findSettings() {
-    return this.settings.findOne({ key: 'factory' }).select('karatRanges colors forms goLiveDate');
+    return this.setup.find();
+  }
+
+  @Patch('settings')
+  @Roles(Role.Admin)
+  updateSettings(@Body() dto: UpdateSettingsDto) {
+    return this.setup.update(dto);
+  }
+
+  @Post('sections/add')
+  @Roles(Role.Admin)
+  createSection(@Body() dto: CreateSectionDto) {
+    return this.setup.createSection(dto);
+  }
+
+  @Patch('sections/:code')
+  @Roles(Role.Admin)
+  updateSection(@Param('code') code: string, @Body() dto: UpdateSectionDto) {
+    return this.setup.updateSection(code, dto);
   }
 
   @Get('balances')
