@@ -18,6 +18,7 @@ enum ItemType { Gormet = 'gormet', LAZER = 'lazer', Boul = 'boul', Lock = 'lock'
 enum Currency { Usd = 'USD', Lbp = 'LBP', Eur = 'EUR', Other = 'OTHER' }
 enum Sector { Inventory = 'inventory', Melting = 'melting', Table = 'table', Pull = 'pull', Saw = 'saw', Delivery = 'delivery', Setting = 'setting' }
 enum PaymentTypeEnum { Bonus = 'bonus', Advance = 'advance', Overtime = 'overtime', Commission = 'commission', Monthly = 'monthly' }
+enum ExpenseType { OneTime = 'one-time', Monthly = 'monthly' }
 
 // ── Schemas ───────────────────────────────────────────────────────────────────
 
@@ -83,6 +84,13 @@ const DailyWorkflowSchema = new mongoose.Schema({
   balances: [{ sector: { type: String, enum: Object.values(Sector) }, weight: Number, quantity: Number, karat: { type: String, enum: Object.values(Karat) } }],
 });
 
+const ExpenseCategorySchema = new mongoose.Schema({ name: String }, { timestamps: true });
+
+const ExpenseSchema = new mongoose.Schema({
+  amount: Number, description: String, date: Date, category: { type: Types.ObjectId, ref: 'ExpenseCategory' },
+  type: { type: String, enum: Object.values(ExpenseType), default: ExpenseType.OneTime },
+}, { timestamps: true });
+
 // ── Models ────────────────────────────────────────────────────────────────────
 
 const User = mongoose.model('User', UserSchema);
@@ -99,6 +107,8 @@ const Balance = mongoose.model('Balance', BalanceSchema);
 const EmployeeAttendance = mongoose.model('EmployeeAttendance', EmployeeAttendanceSchema);
 const SalaryPayment = mongoose.model('SalaryPayment', SalaryPaymentSchema);
 const DailyWorkflow = mongoose.model('DailyWorkflow', DailyWorkflowSchema);
+const ExpenseCategory = mongoose.model('ExpenseCategory', ExpenseCategorySchema);
+const Expense = mongoose.model('Expense', ExpenseSchema);
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -126,7 +136,7 @@ async function seed() {
     Invoice.deleteMany({}), Payment.deleteMany({}), Supply.deleteMany({}),
     SupplyPayment.deleteMany({}), Balance.deleteMany({}),
     EmployeeAttendance.deleteMany({}), SalaryPayment.deleteMany({}),
-    DailyWorkflow.deleteMany({}),
+    DailyWorkflow.deleteMany({}), Expense.deleteMany({}), ExpenseCategory.deleteMany({}),
   ]);
   console.log('Done.\n');
 
@@ -281,6 +291,24 @@ async function seed() {
     salaryPayments.push({ employee, date: new Date('2026-03-10'), amount: 150, type: PaymentTypeEnum.Bonus, description: 'Q1 performance bonus' });
   }
   await SalaryPayment.insertMany(salaryPayments);
+
+  // ── Expenses ──────────────────────────────────────────────────────────────
+  console.log('Seeding expenses...');
+  const [cMaterials, cTools, cRent, cElectricity, cTransport, cOther] = await ExpenseCategory.insertMany(
+    ['Materials', 'Tools & repairs', 'Rent', 'Electricity & generator', 'Transport', 'Other'].map((name) => ({ name })),
+  );
+  // Days are stored as midnight UTC.
+  const day = (n: number) => new Date(daysAgo(n).toISOString().slice(0, 10));
+  await Expense.insertMany([
+    { category: cRent._id, amount: 500, description: 'Workshop rent', date: day(32), type: ExpenseType.Monthly },
+    { category: cRent._id, amount: 500, description: 'Workshop rent', date: day(2), type: ExpenseType.Monthly },
+    { category: cElectricity._id, amount: 180, description: 'Generator subscription', date: day(3), type: ExpenseType.Monthly },
+    { category: cMaterials._id, amount: 75.5, description: 'Coils', date: day(1), type: ExpenseType.OneTime },
+    { category: cMaterials._id, amount: 40, description: 'Polishing compound', date: day(20), type: ExpenseType.OneTime },
+    { category: cTools._id, amount: 120, description: 'Laser machine repair', date: day(12), type: ExpenseType.OneTime },
+    { category: cTransport._id, amount: 25, description: 'Delivery to customer', date: day(5), type: ExpenseType.OneTime },
+    { category: cOther._id, amount: 15, description: 'Gift for a customer', date: day(4), type: ExpenseType.OneTime },
+  ]);
 
   // ── Daily Workflows ───────────────────────────────────────────────────────
   console.log('Seeding daily workflows...');

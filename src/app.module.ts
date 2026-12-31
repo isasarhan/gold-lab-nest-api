@@ -24,6 +24,7 @@ import { AuthMiddleware } from './common/middlewares/auth.middleware';
 import { DailyWorkflowModule } from './modules/daily-workflow/daily-workflow.module';
 import { EmployeeAttendanceModule } from './modules/attendance/attendance.module';
 import { SalaryPaymentModule } from './modules/salary-payment/salary-payment.module';
+import { ExpenseModule } from './modules/expense/expense.module';
 import { LoggingModule } from './common/logging/logging.module';
 import { SentryModule } from '@sentry/nestjs/setup';
 import { RequestContextMiddleware } from './common/middlewares/request-context.middleware';
@@ -36,7 +37,7 @@ import { RequestContextMiddleware } from './common/middlewares/request-context.m
     }),
     MongooseModule.forRoot(`${process.env.DATABASE_HOST}`),
       SentryModule.forRoot(), LoggingModule, AuthModule,  SalaryPaymentModule, EmployeeAttendanceModule, UserModule, CustomerModule, BalanceModule, AnalyticModule, OrderModule,
-      SupplyPaymentModule, InvoiceModule, InventoryModule, SupplierModule, SupplyModule, SettingModule, EmployeeModule, CustomerPaymentModule, DailyWorkflowModule],
+      SupplyPaymentModule, InvoiceModule, InventoryModule, SupplierModule, SupplyModule, SettingModule, EmployeeModule, CustomerPaymentModule, DailyWorkflowModule, ExpenseModule],
   controllers: [AppController],
   providers: [AppService, { provide: APP_GUARD, useClass: RolesGuard }],
 })
