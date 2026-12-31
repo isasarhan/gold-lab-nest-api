@@ -48,6 +48,13 @@ describe('SalaryPaymentService', () => {
     });
   });
 
+  it('searches the employee name and the description, as plain text', () => {
+    const search = { $regex: 'a\\.b', $options: 'i' };
+    expect(service.filter({ startDate: '2026-01-01', endDate: '2026-01-31', searchTerm: ' a.b ' })).toMatchObject({
+      $or: [{ 'employee.name': search }, { description: search }],
+    });
+  });
+
   it('says when the payment to change or delete is missing', async () => {
     model.findByIdAndUpdate.mockReturnValue({ exec: () => Promise.resolve(null) });
     model.findByIdAndDelete.mockReturnValue({ exec: () => Promise.resolve(null) });
