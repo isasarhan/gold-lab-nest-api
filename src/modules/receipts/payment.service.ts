@@ -9,6 +9,11 @@ import { GetPaymentsFilterDto } from './dto/getAll.dto';
 import { IFilter } from 'src/common/types/filter';
 import { BalanceService } from 'src/modules/balance/balance.service';
 import { NEWEST_FIRST } from 'src/common/utils/sort';
+import { RECEIPT_GOLD, receiptGold } from 'src/utils/gold';
+import { SHOP_TIME_ZONE, shopYearRange } from 'src/utils/date-utilities';
+
+/** Scrap is often a little under its standard karat. Any other karat is counted as "other". */
+const RECEIPT_KARAT_GROUPS = { k18: [740, 750], k21: [860, 865, 875], k995: [995], k999: [999.9] };
 
 @Injectable()
 export class CustomerPaymentService {
@@ -19,14 +24,11 @@ export class CustomerPaymentService {
     @InjectConnection() private connection: Connection,
   ) { }
 
-  create(dto: CreateCustomerPaymentDto) {
-    return this.model.create(dto);
+  async create(dto: CreateCustomerPaymentDto) {
+    const [receipt] = await this.createMany([dto]);
+    return receipt;
   }
 
-  parseWeight(weight: number=0, karat: number=995) {
-    if (karat === 995) return weight
-    return ((weight * karat) / 1000)
-  }
   // Inserts the receipts and lowers each customer's balance in one transaction,
   // so a failed balance update never leaves saved receipts behind.
   async createMany(dto: CreateCustomerPaymentDto[]) {
@@ -40,7 +42,7 @@ export class CustomerPaymentService {
     for (const payment of payments) {
       const key = payment.customer.toString();
       const current = totals.get(key) ?? { gold: 0, cash: 0 };
-      current.gold += this.parseWeight(payment.weight, payment.karat);
+      current.gold += receiptGold(payment.weight, payment.karat);
       current.cash += payment.cash ?? 0;
       totals.set(key, current);
     }
@@ -106,23 +108,47 @@ export class CustomerPaymentService {
     return this.model.findById(id).populate('customer');
   }
 
+  /** Puts back what the receipt took off the balance, then takes off the new amounts. */
   async update(id: string, dto: UpdateCustomerPaymentDto) {
-    const updated = await this.model.findByIdAndUpdate(id, dto, { new: true });
-    if (!updated) throw new NotFoundException('Customer Payment not found');
-    return updated;
+    const { customer, ...rest } = dto;
+    const session = await this.connection.startSession();
+    try {
+      return await session.withTransaction(async () => {
+        const before = await this.model.findById(id).session(session);
+        if (!before) throw new NotFoundException('Customer Payment not found');
+
+        const { weight = before.weight, karat = before.karat, cash = before.cash } = rest;
+        const newCustomer = customer ?? before.customer.toString();
+
+        await this.balanceService.updateByCustomer(before.customer.toString(), receiptGold(before.weight, before.karat), before.cash ?? 0, session);
+        await this.balanceService.updateByCustomer(newCustomer, -receiptGold(weight, karat), -(cash ?? 0), session);
+        return this.model.findByIdAndUpdate(
+          id,
+          { ...rest, customer: new Types.ObjectId(newCustomer) },
+          { new: true, session },
+        );
+      });
+    } finally {
+      await session.endSession();
+    }
   }
 
   async remove(id: string) {
-    const receipt = await this.model.findById(id)
-    if (!receipt)
-      throw new NotFoundException('receipt not found!')
-    await this.balanceService.updateByCustomer(receipt.customer.toString(), this.parseWeight(receipt?.weight! , receipt.karat!), receipt.cash!)
-    return await this.model.findByIdAndDelete(id);
+    const session = await this.connection.startSession();
+    try {
+      return await session.withTransaction(async () => {
+        const receipt = await this.model.findByIdAndDelete(id, { session });
+        if (!receipt) throw new NotFoundException('receipt not found!');
+        await this.balanceService.updateByCustomer(receipt.customer.toString(), receiptGold(receipt.weight, receipt.karat), receipt.cash ?? 0, session);
+        return receipt;
+      });
+    } finally {
+      await session.endSession();
+    }
   }
 
   async aggregateKaserGoldRevenue(customerId: string | null, year: number) {
-    const start = new Date(Date.UTC(year, 0, 1));
-    const end = new Date(Date.UTC(year + 1, 0, 1));
+    const { start, end } = shopYearRange(year);
     const match: any = {
       date: {
         $gte: start,
@@ -133,46 +159,22 @@ export class CustomerPaymentService {
       match.customer = new Types.ObjectId(customerId);
     }
 
+    const karat = { $ifNull: ['$karat', 995] };
+    const weightWhen = (condition: object) => ({ $sum: { $cond: [condition, '$weight', 0] } });
+    const { k18, k21, k995, k999 } = RECEIPT_KARAT_GROUPS;
+
     return this.model.aggregate([
       { $match: match },
       {
         $group: {
-          _id: { $month: "$date" },
-          totalCash: { $sum: "$cash" },
-          totalWeight18k: {
-            $sum: {
-              $cond: [{ $eq: ["$karat", 740] }, "$weight", 0],
-            },
-          },
-          totalWeight21k: {
-            $sum: {
-              $cond: [
-                { $or: [{ $eq: ["$karat", 865] }, { $eq: ["$karat", 860] }] },
-                "$weight",
-                0,
-              ],
-            },
-          },
-          totalWeight995: {
-            $sum: {
-              $cond: [{ $eq: ["$karat", 995] }, "$weight", 0],
-            },
-          },
-          totalWeight999: {
-            $sum: {
-              $cond: [{ $eq: ["$karat", 999.9] }, "$weight", 0],
-            },
-          },
-        },
-      },
-      {
-        $project: {
-          _id: 1,
-          totalCash: 1,
-          totalWeight18k: 1,
-          totalWeight21k: 1,
-          totalWeight995: 1,
-          totalWeight999: 1,
+          _id: { $month: { date: '$date', timezone: SHOP_TIME_ZONE } },
+          totalCash: { $sum: '$cash' },
+          totalGold: { $sum: RECEIPT_GOLD },
+          totalWeight18k: weightWhen({ $in: [karat, k18] }),
+          totalWeight21k: weightWhen({ $in: [karat, k21] }),
+          totalWeight995: weightWhen({ $in: [karat, k995] }),
+          totalWeight999: weightWhen({ $in: [karat, k999] }),
+          totalWeightOther: weightWhen({ $not: [{ $in: [karat, [...k18, ...k21, ...k995, ...k999]] }] }),
         },
       },
       { $sort: { _id: 1 } },

@@ -131,9 +131,9 @@ function dayOfMonth(monthsAgo: number, dayNumber: number) {
 }
 
 // Same math as the API, so the seeded totals and balances add up on screen:
-// invoice.service.ts computeTotals (with utils parseKarat) and payment.service.ts parseWeight.
-const invoiceKarat = (karat: Karat) => (karat === Karat.K21 ? 875 : 750);
-const receiptGold = (weight: number, karat: number) => (karat === 995 ? weight : (weight * karat) / 1000);
+// invoiceGold and receiptGold in utils/gold.ts.
+const invoiceKarat = (karat: Karat) => ({ [Karat.K18]: 750, [Karat.K21]: 875, [Karat.K24]: 995 })[karat];
+const receiptGold = (weight: number, karat: number) => (karat === 995 ? weight : (weight * karat) / (karat === 999.9 ? 995 : 1000));
 
 interface SeedLine { weight: number; karat: Karat; perGram: number; perItem: number; type: ItemType; quantity: number; description: string }
 interface SeedInvoice { customer: Types.ObjectId; daysAgo: number; lines: SeedLine[] }
